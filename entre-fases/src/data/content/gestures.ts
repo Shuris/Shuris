@@ -1,8 +1,10 @@
 import type { GestureItem } from '../types';
 import { gesture as g } from './build';
+import { GESTURES_2 } from './gestures-2';
+import { GESTURES_3 } from './gestures-3';
 
-/** 62 pequenos gestos e surpresas. Também alimentam a "Surpresa do dia". */
-export const GESTURES: GestureItem[] = [
+/** Pequenos gestos e surpresas (parte 1). Também alimentam a "Surpresa do dia". */
+const GESTURES_1: GestureItem[] = [
   // ——— Cartinhas ———
   g('g01', 'cartinhas', 'Bilhete escondido na bolsa', 'Ela encontra um recado seu no meio do dia.',
     ['Escreva 2 ou 3 linhas sobre algo que você admira nela.', 'Dobre e coloque num bolso interno da bolsa.', 'Não avise. Deixe ela descobrir.'],
@@ -203,3 +205,5 @@ export const GESTURES: GestureItem[] = [
     ['Pergunte, com naturalidade, quais marcas e itens ela usa.', 'Compre e deixe guardado, junto com um chá ou chocolate.', 'Sem constrangimento: é algo normal da vida.'],
     ['Itens que ela usa'], 1, 20, 'Trata o período com naturalidade e cuidado.', { ph: 'L2 M1', comfort: true }),
 ];
+
+export const GESTURES: GestureItem[] = [...GESTURES_1, ...GESTURES_2, ...GESTURES_3];

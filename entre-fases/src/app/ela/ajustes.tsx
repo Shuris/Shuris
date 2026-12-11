@@ -99,6 +99,20 @@ export default function SettingsScreen() {
         </View>
       </Card>
 
+      <SectionHeader title="Widget" label="Tela inicial do Android" />
+      <Card>
+        <Toggle
+          label="Mostrar a fase no widget"
+          hint={consent ? 'Desligue para o widget mostrar só a surpresa do dia, sem citar o ciclo' : 'Disponível com o ciclo ativado'}
+          value={settings.widgetPhase && consent}
+          onChange={(v) => updateSettings({ widgetPhase: v })}
+          disabled={!consent}
+        />
+        <Text style={[type.small, { marginTop: 6 }]}>
+          Para adicionar: segure um espaço vazio da tela inicial, toque em Widgets e procure “Entre Fases”.
+        </Text>
+      </Card>
+
       <SectionHeader title="Privacidade" label="Seus dados" />
       <Card color={colors.sage}>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 10 }}>

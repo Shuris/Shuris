@@ -19,7 +19,7 @@ const profile: Profile = {
   places: [], dateTypes: ['casa'], vibe: 'calmo', dislikes: [], notes: '',
 };
 const settings: Settings = {
-  budget: 2, timeAvailable: 90, notifyDaily: false, notifyHour: 9, notifyDates: false, notifyPeriod: false, onboarded: true,
+  budget: 2, timeAvailable: 90, notifyDaily: false, notifyHour: 9, notifyDates: false, notifyPeriod: false, widgetPhase: true, onboarded: true,
 };
 
 test('quantidade mínima de conteúdo exigida', () => {

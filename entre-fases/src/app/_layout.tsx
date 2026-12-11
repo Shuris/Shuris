@@ -11,6 +11,7 @@ import { ToastHost } from '../components/Sheet';
 import { useStore } from '../store';
 import { colors } from '../theme';
 import { syncNotifications } from '../utils/notifications';
+import { updateWidget } from '../widget/update';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -38,6 +39,13 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) syncNotifications({ settings, importantDates, periods, profile }).catch(() => undefined);
   }, [ready, settings, importantDates, periods, profile]);
+
+  // Mantém o widget da tela inicial em dia com o que o app mostra.
+  const daily = useStore((s) => s.daily);
+  const memories = useStore((s) => s.memories);
+  useEffect(() => {
+    if (ready) updateWidget(useStore.getState()).catch(() => undefined);
+  }, [ready, settings, periods, profile, daily, memories]);
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 

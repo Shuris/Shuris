@@ -1,8 +1,9 @@
 import type { ActivityItem } from '../types';
+import { ACTIVITIES_2 } from './activities-2';
 import { activity as a } from './build';
 
-/** 41 atividades a dois, em 6 categorias. */
-export const ACTIVITIES: ActivityItem[] = [
+/** Atividades a dois (parte 1). */
+const ACTIVITIES_1: ActivityItem[] = [
   // ——— Jogos ———
   a('a01', 'jogos', 'Perguntas que aproximam', 'Perguntas profundas, uma de cada vez.',
     ['Façam uma lista de perguntas (ex.: "Qual lembrança de infância você mais guarda?").', 'Revezem: um pergunta, o outro responde sem pressa.', 'Sem julgamento. Vale pular perguntas.'],
@@ -138,3 +139,5 @@ export const ACTIVITIES: ActivityItem[] = [
     ['Juntem revistas velhas, tesoura e cola.', 'Recortem imagens e palavras que representam vocês.', 'Montem um painel para pendurar.'],
     ['Revistas', 'Tesoura', 'Cola', 'Cartolina'], 0, 60, { t: 'arte escrita' }),
 ];
+
+export const ACTIVITIES: ActivityItem[] = [...ACTIVITIES_1, ...ACTIVITIES_2];

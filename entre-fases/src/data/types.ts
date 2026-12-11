@@ -163,5 +163,7 @@ export interface Settings {
   notifyHour: number;
   notifyDates: boolean;
   notifyPeriod: boolean;
+  /** Mostrar a fase do ciclo no widget da tela inicial. */
+  widgetPhase: boolean;
   onboarded: boolean;
 }

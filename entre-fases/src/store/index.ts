@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyHour: 9,
   notifyDates: true,
   notifyPeriod: false,
+  widgetPhase: true,
   onboarded: false,
 };
 
