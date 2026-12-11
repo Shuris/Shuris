@@ -23,10 +23,10 @@ const settings: Settings = {
 };
 
 test('quantidade mínima de conteúdo exigida', () => {
-  assert.ok(DATES.length >= 50, `dates: ${DATES.length}`);
-  assert.ok(FOODS.length >= 40, `comidas: ${FOODS.length}`);
-  assert.ok(GESTURES.length >= 60, `gestos: ${GESTURES.length}`);
-  assert.ok(ACTIVITIES.length >= 40, `atividades: ${ACTIVITIES.length}`);
+  assert.ok(DATES.length >= 208, `dates: ${DATES.length}`);
+  assert.ok(FOODS.length >= 168, `comidas: ${FOODS.length}`);
+  assert.ok(GESTURES.length >= 186, `gestos: ${GESTURES.length}`);
+  assert.ok(ACTIVITIES.length >= 123, `atividades: ${ACTIVITIES.length}`);
 });
 
 test('ids únicos e títulos distintos na biblioteca', () => {
@@ -60,6 +60,8 @@ test('nenhum marcador sobra sem preencher em toda a biblioteca', () => {
   const blank: Profile = { ...profile, flowers: [], colors: [], books: [], movies: [], favoriteFoods: [], places: [], hobbies: [] };
   for (const i of LIBRARY) {
     const r = renderItem(i, blank, 's');
+    const all = JSON.stringify(r.item);
+    assert.doesNotMatch(all, /\{(nome|flor|cor|livro|filme|comida|lugar|hobby)\|/, i.id);
     for (const t of [r.item.title, r.item.summary, ...r.item.steps]) assert.doesNotMatch(t, /[{}|]/, i.id);
   }
 });

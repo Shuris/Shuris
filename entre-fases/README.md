@@ -44,9 +44,16 @@ Ao terminar, o EAS mostra um link/QR code para baixar o APK.
 |---|---|
 | **Hoje** | Fase estimada + dia do ciclo, guia do dia (o que pode acontecer, como agir, o que evitar, como demonstrar carinho, um detalhe especial), **Surpresa do dia**, **Ideia de date** e **Comida do dia**, com "Feito", "Salvar" e "Outra ideia". |
 | **Ciclo** | Calendário com menstruação registrada e prevista, ovulação e janela fértil estimadas, fases em cores, nível de confiança, histórico editável e as 4 fases. |
-| **Ideias** | 197 ideias: 52 dates, 42 comidas, 62 pequenos gestos e 41 atividades a dois, com busca, categorias, filtro de orçamento e favoritos. |
+| **Ideias** | 685 ideias: 208 dates, 168 comidas, 186 pequenos gestos e 123 atividades a dois, com busca, categorias, filtro de orçamento e favoritos. |
 | **Entenda** | Guia de empatia: o que entender, o que **não** fazer (e o que fazer no lugar) e como agir melhor, com frases prontas. |
 | **Ela** | Perfil e gostos dela, Pequenos detalhes (memória do relacionamento), datas importantes com lembretes, favoritos, "para o futuro", histórico e ajustes. |
+
+### Widget na tela inicial (Android)
+O widget **Entre Fases · Hoje** mostra o dia do ciclo, a fase estimada e a surpresa do dia. Toque na surpresa para abrir os detalhes, ou em qualquer outro lugar para abrir o app.
+- Para adicionar: segure um espaço vazio da tela inicial → **Widgets** → procure **Entre Fases**.
+- Ele se atualiza sozinho (a cada ~30 min e sempre que o app muda algo).
+- Em **Ela → Ajustes → Widget** dá para esconder a fase e deixar só a surpresa, para a tela inicial não expor o ciclo dela.
+- O widget só existe no app instalado pelo APK (no Expo Go ele não aparece).
 
 ### Como as sugestões diárias são escolhidas
 O motor (`src/engine/recommend.ts`) roda localmente e considera:
@@ -92,10 +99,11 @@ src/
   store/          estado persistente (zustand + AsyncStorage)
   theme/          cores, tipografia (Fraunces + DM Sans), espaçamentos
   utils/          datas, notificações locais, backup
+  widget/         widget da tela inicial do Android
 tests/            testes com node:test
 ```
 
-Para adicionar ideias, edite os arquivos em `src/data/content/`. Cada item declara categoria, custo, tempo, interesses e afinidade por fase, e o motor passa a usá-lo automaticamente.
+Para adicionar ideias, edite os arquivos em `src/data/content/` (cada tipo está dividido em partes: `dates.ts`, `dates-2.ts`…). Cada item declara categoria, custo, tempo, interesses e afinidade por fase, e o motor passa a usá-lo automaticamente.
 
 ### Decisões
 - **Expo + React Native** em vez de PWA: app instalável de verdade, com notificações locais e armazenamento persistente no Android.

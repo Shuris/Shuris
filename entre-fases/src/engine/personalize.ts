@@ -36,7 +36,10 @@ const TOKEN = /\{(\w+)\|([^}]*)\}/g;
 
 export function itemFactKeys(item: Item): FactKey[] {
   const keys = new Set<FactKey>();
+  const rec = item as unknown as Record<string, unknown>;
   const texts = [item.title, item.summary, ...item.steps];
+  for (const key of ['place', 'pairing', 'special', 'why']) if (typeof rec[key] === 'string') texts.push(rec[key] as string);
+  for (const key of ['bring', 'materials', 'ingredients']) if (Array.isArray(rec[key])) texts.push(...(rec[key] as string[]));
   for (const t of texts) for (const m of t.matchAll(TOKEN)) if (m[1] in FACT_SOURCES) keys.add(m[1] as FactKey);
   return [...keys];
 }
@@ -80,6 +83,14 @@ export function renderItem<T extends Item>(item: T, profile: Profile, seed: stri
   const chosen = new Map<string, string>();
   const f = (t: string) => fillText(t, profile, seed, chosen);
   const copy = { ...item, title: f(item.title), summary: f(item.summary), steps: item.steps.map(f) } as T;
+  // Demais textos (local, comida do date, toque especial, materiais…) também aceitam marcadores.
+  const extra = copy as unknown as Record<string, unknown>;
+  for (const key of ['place', 'pairing', 'special', 'why']) {
+    if (typeof extra[key] === 'string') extra[key] = f(extra[key] as string);
+  }
+  for (const key of ['bring', 'materials', 'ingredients']) {
+    if (Array.isArray(extra[key])) extra[key] = (extra[key] as string[]).map(f);
+  }
   const facts = [...chosen.entries()].filter(([k]) => k !== 'nome').map(([k, v]) => `${k}:${v.toLowerCase()}`);
   const reasons: string[] = [];
   for (const [k, v] of chosen.entries()) {

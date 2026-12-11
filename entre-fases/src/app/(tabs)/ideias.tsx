@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Heart, Search, Shuffle, Wallet, X } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { ItemRow } from '../../components/ItemBits';
@@ -12,6 +12,9 @@ import { isAllowed } from '../../engine/recommend';
 import { useStore } from '../../store';
 import { colors, fonts, radius, stroke, type } from '../../theme';
 import { todayKey } from '../../utils/date';
+
+/** Quantas ideias mostrar de cada vez (a lista completa pesa no celular). */
+const PAGE = 30;
 
 const BUDGET_CHIP = ['Só grátis', 'Até R$ 50', 'Até R$ 150', 'Qualquer valor'];
 
@@ -31,6 +34,8 @@ export default function Ideas() {
   const profile = useStore((s) => s.profile);
   const budget = useStore((s) => s.settings.budget);
   const favorites = useStore((s) => s.favorites);
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [query, kind, category, onlyBudget, onlyFav]);
 
   const searchable = useMemo(() => {
     const day = todayKey();
@@ -113,9 +118,20 @@ export default function Ideas() {
         {query ? ` para "${query.trim()}"` : ''}
       </Text>
 
-      {results.map((i) => (
+      {results.slice(0, limit).map((i) => (
         <ItemRow key={i.id} item={i} />
       ))}
+
+      {results.length > limit ? (
+        <View style={{ alignItems: 'center', marginTop: 6 }}>
+          <Button
+            size="sm"
+            variant="secondary"
+            label={`Mostrar mais (${results.length - limit} restantes)`}
+            onPress={() => setLimit(limit + PAGE)}
+          />
+        </View>
+      ) : null}
 
       {results.length === 0 ? (
         <View style={{ alignItems: 'center', paddingVertical: 24, gap: 12 }}>

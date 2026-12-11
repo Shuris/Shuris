@@ -2,8 +2,9 @@ import { PHASES } from '../data/phases';
 import type { PhaseId } from '../data/types';
 import { getCycleInfo } from '../engine/cycle';
 import { renderItem } from '../engine/personalize';
+import { getItem } from '../data/library';
+import { memoryItems } from '../engine/recommend';
 import type { AppData } from '../store';
-import { resolveItem } from '../store';
 import { formatLong, formatWeekday } from '../utils/date';
 
 /** Tudo o que o widget da tela inicial mostra, já em texto. Sem dependências nativas. */
@@ -36,7 +37,11 @@ export function buildSnapshot(s: AppData, today: string): WidgetSnapshot {
   const phaseLine = phaseId ? PHASES[phaseId].tagline : `Um novo jeito de cuidar ${name === 'ela' ? 'dela' : `de ${name}`}.`;
 
   const pick = s.daily[today]?.surpresa;
-  const item = pick ? resolveItem(pick.id, s.memories) : undefined;
+  const item = !pick
+    ? undefined
+    : pick.id.startsWith('mem:')
+      ? memoryItems(s.memories.map((m) => ({ ...m, done: false }))).find((i) => i.id === pick.id)
+      : getItem(pick.id);
   const surpriseTitle = item ? renderItem(item, profile, `${today}:${item.id}`).item.title : null;
 
   return { ready: true, dateLabel, phaseId, phaseLabel, phaseLine, surpriseTitle, surpriseId: item?.id ?? null };

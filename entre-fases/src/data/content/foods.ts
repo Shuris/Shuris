@@ -1,11 +1,14 @@
 import type { FoodItem } from '../types';
 import { food as f } from './build';
+import { FOODS_2 } from './foods-2';
+import { FOODS_3 } from './foods-3';
+import { FOODS_4 } from './foods-4';
 
 /**
- * 42 comidas e bebidas. Os motivos falam de sabor, conforto e praticidade —
+ * Comidas e bebidas (parte 1). Os motivos falam de sabor, conforto e praticidade —
  * nunca prometem efeitos no corpo ou nos hormônios.
  */
-export const FOODS: FoodItem[] = [
+const FOODS_1: FoodItem[] = [
   // ——— Café da manhã ———
   f('c01', 'cafe-da-manha', 'Panquequinhas de banana', 'prato',
     ['1 banana madura', '2 ovos', '3 colheres de aveia', 'Canela a gosto', 'Frutas ou mel para servir'],
@@ -188,3 +191,5 @@ export const FOODS: FoodItem[] = [
     ['Cozinhe o macarrão.', 'Faça um creme com manteiga, farinha e leite. Junte os queijos.', 'Misture tudo e sirva quente.'],
     25, 1, 'Comida de conforto em versão cremosa.', ['gluten', 'lactose'], { warm: true, comfort: true, ph: 'L2' }),
 ];
+
+export const FOODS: FoodItem[] = [...FOODS_1, ...FOODS_2, ...FOODS_3, ...FOODS_4];
