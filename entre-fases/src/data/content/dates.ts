@@ -1,8 +1,11 @@
 import type { DateItem } from '../types';
 import { date as d } from './build';
+import { DATES_2 } from './dates-2';
+import { DATES_3 } from './dates-3';
+import { DATES_4 } from './dates-4';
 
-/** 52 ideias de encontro, em 7 categorias. */
-export const DATES: DateItem[] = [
+/** Ideias de encontro (parte 1). */
+const DATES_1: DateItem[] = [
   // ——— Românticos ———
   d('d01', 'romantico', 'Jantar à luz de velas em casa', 'Um restaurante particular, só para vocês dois.',
     ['Escolha um prato simples que você saiba fazer bem.', 'Arrume a mesa: toalha, velas e música baixa.', 'Desligue a TV e guarde os celulares.'],
@@ -225,3 +228,5 @@ export const DATES: DateItem[] = [
     'Praça, parque ou drive-in', ['Manta', 'Almofadas', 'Repelente'], 'Pipoca e refrigerante.',
     'Leve o doce favorito dela escondido.', 2, 180, { t: 'filmes', ph: 'F1 O1 L1' }),
 ];
+
+export const DATES: DateItem[] = [...DATES_1, ...DATES_2, ...DATES_3, ...DATES_4];
