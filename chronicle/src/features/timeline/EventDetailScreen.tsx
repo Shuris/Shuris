@@ -153,10 +153,10 @@ export function EventDetailScreen() {
               <Label>Personagens</Label>
               <View style={styles.people}>
                 {event.characters.map((c) => (
-                  <View key={c.id} style={styles.person}>
+                  <Tap key={c.id} style={styles.person} onPress={() => go.character(uid, c.id)} accessibilityLabel={`Abrir ${c.name}`}>
                     <Tile tone={c.tone} size={28} letter={c.name[0]} imageUri={c.portraitUri} />
                     <T style={styles.personName}>{c.name}</T>
-                  </View>
+                  </Tap>
                 ))}
               </View>
             </View>

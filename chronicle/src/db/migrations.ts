@@ -85,6 +85,46 @@ const MIGRATIONS: string[] = [
     value TEXT
   );
   `,
+
+  // v2 — notebooks (Enciclopédia / Sistema: categories + entries) and character relations
+  `
+  CREATE TABLE notebook_categories (
+    id TEXT PRIMARY KEY NOT NULL,
+    universe_id TEXT NOT NULL REFERENCES universes(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    tone TEXT NOT NULL,
+    position REAL NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX notebook_categories_universe ON notebook_categories(universe_id, kind, position);
+
+  CREATE TABLE notebook_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    universe_id TEXT NOT NULL REFERENCES universes(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    category_id TEXT REFERENCES notebook_categories(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    body TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX notebook_entries_universe ON notebook_entries(universe_id, kind, updated_at);
+  CREATE INDEX notebook_entries_category ON notebook_entries(category_id, title);
+
+  CREATE TABLE character_relations (
+    id TEXT PRIMARY KEY NOT NULL,
+    universe_id TEXT NOT NULL REFERENCES universes(id) ON DELETE CASCADE,
+    from_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    to_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    label TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX character_relations_from ON character_relations(from_id);
+  CREATE INDEX character_relations_to ON character_relations(to_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

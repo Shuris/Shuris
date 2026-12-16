@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
 
+import type { NotebookKind } from '@/db/notebooks';
+
 /** Typed-ish navigation helpers so screens never assemble paths by hand. */
 export const go = {
   library: () => router.dismissTo('/'),
@@ -19,6 +21,19 @@ export const go = {
       },
     }),
   editEvent: (uid: string, eid: string) => router.push({ pathname: '/u/[uid]/event-form', params: { uid, eid } }),
+  category: (uid: string, kind: NotebookKind, cid: string | null) =>
+    router.push({ pathname: '/u/[uid]/category/[cid]', params: { uid, cid: cid ?? 'none', kind } }),
+  categoryForm: (uid: string, kind: NotebookKind, cid?: string) =>
+    router.push({ pathname: '/u/[uid]/category-form', params: cid ? { uid, kind, cid } : { uid, kind } }),
+  entry: (uid: string, id: string) => router.push({ pathname: '/u/[uid]/entry/[id]', params: { uid, id } }),
+  entryForm: (uid: string, kind: NotebookKind, opts: { id?: string; cid?: string | null } = {}) =>
+    router.push({
+      pathname: '/u/[uid]/entry-form',
+      params: { uid, kind, ...(opts.id ? { id: opts.id } : {}), ...(opts.cid ? { cid: opts.cid } : {}) },
+    }),
+  character: (uid: string, id: string) => router.push({ pathname: '/u/[uid]/character/[id]', params: { uid, id } }),
+  characterForm: (uid: string, id?: string) =>
+    router.push({ pathname: '/u/[uid]/character-form', params: id ? { uid, id } : { uid } }),
   era: (uid: string, eid?: string) =>
     router.push({ pathname: '/u/[uid]/era-form', params: eid ? { uid, eid } : { uid } }),
 };

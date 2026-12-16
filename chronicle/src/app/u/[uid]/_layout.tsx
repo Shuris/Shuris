@@ -27,6 +27,21 @@ export default function UniverseLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="event/[eid]" />
         <Stack.Screen name="event-form" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="category/[cid]" />
+        <Stack.Screen name="entry/[id]" />
+        <Stack.Screen name="entry-form" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="character/[id]" />
+        <Stack.Screen name="character-form" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen
+          name="category-form"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.8, 0.98],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 24,
+            animation: 'slide_from_bottom',
+          }}
+        />
         <Stack.Screen
           name="era-form"
           options={{

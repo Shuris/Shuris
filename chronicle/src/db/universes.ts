@@ -107,7 +107,18 @@ export async function deleteUniverse(db: SQLiteDatabase, id: string): Promise<vo
   await db.runAsync('DELETE FROM universes WHERE id = ?', id);
   await db.runAsync("DELETE FROM settings WHERE key = 'lastUniverse' AND value = ?", id);
   deleteStoredImages(images.map((i) => i.uri));
-  notify('universes', 'eras', 'events', 'event_images', 'characters', 'event_characters', 'settings');
+  notify(
+    'universes',
+    'eras',
+    'events',
+    'event_images',
+    'characters',
+    'event_characters',
+    'character_relations',
+    'notebook_categories',
+    'notebook_entries',
+    'settings',
+  );
 }
 
 export function useUniverses() {

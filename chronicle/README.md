@@ -61,9 +61,23 @@ pode ter um rótulo livre (“Fim da Era Antiga”). A ordem usa `sort_key` (ano
 
 As eras são capítulos: cada uma começa num ano e vai até o início da seguinte.
 
+### Enciclopédia e Sistema de RPG
+
+As duas seções usam o mesmo mecanismo (`src/db/notebooks.ts`): categorias
+personalizadas (nome, ícone, cor) com artigos ou regras dentro, além de busca no
+título e no texto. Ao excluir uma categoria, os textos continuam salvos, sem
+categoria.
+
+### Personagens
+
+Ficha narrativa com retrato, idade, origem, história, personalidade, objetivos,
+anotações e relações com outros personagens. As relações aparecem nas duas
+fichas. A ficha também lista os acontecimentos da linha do tempo de que o
+personagem participa.
+
 ## Etapas
 
 - [x] **1. Estrutura e identidade visual**: universos, navegação e linha do tempo completa
-- [ ] **2. Organização**: Enciclopédia, Personagens, Sistema de RPG
+- [x] **2. Organização**: Enciclopédia, Personagens, Sistema de RPG
 - [ ] **3. Caixa de ideias**: captura rápida e conversão em elementos do universo
 - [ ] **4. Refinamento**: animações, usabilidade, backup/exportação

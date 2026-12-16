@@ -5,7 +5,17 @@ import { useCallback, useEffect, useState } from 'react';
  * Tiny reactive layer: repositories call `notify()` after writes; hooks built
  * with `useLiveQuery` re-run when one of the tables they read changes.
  */
-export type Table = 'universes' | 'eras' | 'events' | 'event_images' | 'characters' | 'event_characters' | 'settings';
+export type Table =
+  | 'universes'
+  | 'eras'
+  | 'events'
+  | 'event_images'
+  | 'characters'
+  | 'event_characters'
+  | 'character_relations'
+  | 'notebook_categories'
+  | 'notebook_entries'
+  | 'settings';
 
 type Listener = (tables: ReadonlySet<Table>) => void;
 const listeners = new Set<Listener>();
