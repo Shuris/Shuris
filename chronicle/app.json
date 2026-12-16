@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Chronicle",
+    "slug": "chronicle",
+    "scheme": "chronicle",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F4F0EA",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.chronicle.worlds"
+    },
+    "android": {
+      "package": "app.chronicle.worlds",
+      "adaptiveIcon": {
+        "backgroundColor": "#F4F0EA",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "headers": {
+            "Cross-Origin-Embedder-Policy": "credentialless",
+            "Cross-Origin-Opener-Policy": "same-origin"
+          }
+        }
+      ],
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F4F0EA",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Chronicle usa suas fotos para anexar imagens de referência aos seus universos."
+        }
+      ]
+    ]
+  }
+}
