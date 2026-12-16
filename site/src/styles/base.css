@@ -1,0 +1,275 @@
+/* ==========================================================================
+   Pizza do Banana — tokens e base
+   Paleta tirada da própria marca: caixa (papel + tinta preta) e letreiro
+   da fachada (neon vermelho + verde).
+   ========================================================================== */
+
+:root {
+  --tinta: #151311;
+  --tinta-2: #2a2622;
+  --papel: #f7f2e8;
+  --papel-2: #efe7d8;
+  --kraft: #e4d6bd;
+  --branco: #fffdf8;
+  --vermelho: #d9262c;
+  --vermelho-escuro: #b31a20;
+  --verde: #14a052;
+  --verde-escuro: #0d7a3d;
+  --ouro: #e8a33a;
+  --cinza: #6f675e;
+  --linha: rgba(21, 19, 17, 0.12);
+
+  --f-display: 'Anton', 'Impact', sans-serif;
+  --f-script: 'Caveat', 'Brush Script MT', cursive;
+  --f-texto: 'Bricolage Grotesque Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --raio: 14px;
+  --raio-g: 22px;
+  --sombra: 0 1px 2px rgba(21, 19, 17, 0.06), 0 8px 24px -8px rgba(21, 19, 17, 0.18);
+  --sombra-g: 0 30px 60px -20px rgba(21, 19, 17, 0.35);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --largura: 1200px;
+  --header: 68px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header) + 64px);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--f-texto);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--tinta);
+  background: var(--papel);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ouro);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.container {
+  width: min(100% - 40px, var(--largura));
+  margin-inline: auto;
+}
+
+/* --- Botões ------------------------------------------------------------- */
+
+.btn {
+  --bg: var(--tinta);
+  --fg: var(--branco);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 650;
+  font-size: 15.5px;
+  letter-spacing: 0.005em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    transform 0.25s var(--ease),
+    background-color 0.2s,
+    box-shadow 0.25s var(--ease);
+}
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -10px rgba(21, 19, 17, 0.55);
+}
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.btn--vermelho {
+  --bg: var(--vermelho);
+}
+.btn--vermelho:hover {
+  --bg: var(--vermelho-escuro);
+}
+.btn--verde {
+  --bg: var(--verde);
+}
+.btn--verde:hover {
+  --bg: var(--verde-escuro);
+}
+.btn--claro {
+  --bg: var(--branco);
+  --fg: var(--tinta);
+  box-shadow: inset 0 0 0 1.5px var(--linha);
+}
+.btn--bloco {
+  width: 100%;
+}
+.btn svg {
+  flex-shrink: 0;
+}
+
+.icone-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 0.2s;
+}
+.icone-btn:hover {
+  background: rgba(21, 19, 17, 0.07);
+}
+
+/* --- Rótulo em blocos (inspirado no "DE|LIV|ERY" da caixa) ---------------- */
+
+.blocos {
+  display: inline-flex;
+  font-family: var(--f-texto);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  border: 1.5px solid var(--tinta);
+  line-height: 1;
+}
+.blocos > span {
+  padding: 6px 4px 6px 8px;
+}
+.blocos > span:nth-child(odd) {
+  background: var(--tinta);
+  color: var(--branco);
+}
+.blocos--claro {
+  border-color: var(--branco);
+}
+.blocos--claro > span:nth-child(odd) {
+  background: var(--branco);
+  color: var(--tinta);
+}
+.blocos--claro > span:nth-child(even) {
+  color: var(--branco);
+}
+
+/* --- Títulos de seção ---------------------------------------------------- */
+
+.secao {
+  padding-block: clamp(72px, 10vw, 128px);
+}
+.titulo-secao {
+  display: grid;
+  gap: 14px;
+  margin-bottom: clamp(28px, 4vw, 44px);
+}
+.titulo-secao h2 {
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: clamp(40px, 6vw, 72px);
+  line-height: 0.95;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+}
+.titulo-secao h2 em {
+  font-family: var(--f-script);
+  font-style: normal;
+  text-transform: none;
+  color: var(--vermelho);
+  font-size: 0.82em;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.titulo-secao p {
+  color: var(--cinza);
+  max-width: 52ch;
+  font-size: 17px;
+}
+
+/* --- Revelação ao rolar -------------------------------------------------- */
+
+.revelar {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.8s var(--ease),
+    transform 0.8s var(--ease);
+}
+.revelar.visivel {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .revelar {
+    opacity: 1;
+    transform: none;
+  }
+}

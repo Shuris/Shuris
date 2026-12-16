@@ -1,7 +1,3 @@
-- 👋 Hi, I’m @Shuris
-- 🌱 I’m currently learning front-end
+# Shuris
 
-<!---
-Shuris/Shuris is a ✨ special ✨ repository because its `README.md` (this file) appears on your GitHub profile.
-You can click the Preview link to take a look at your changes.
---->
+- [`site/`](site/) — site de delivery da Pizza do Banana (Palotina–PR). Instruções em [`site/README.md`](site/README.md).
