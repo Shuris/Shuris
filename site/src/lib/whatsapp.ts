@@ -1,6 +1,6 @@
-import { loja, type Cupom } from '../data/loja'
+import type { Cupom, Dados } from '../dados/tipos'
 import { moeda } from './format'
-import { detalhesItem, precoUnitario, tituloItem, type ItemCarrinho } from './pedido'
+import type { ItemRegistrado } from './registrar'
 
 export interface DadosCliente {
   nome: string
@@ -24,28 +24,27 @@ export interface ResumoValores {
 }
 
 export function montarMensagem(
+  d: Dados,
   codigo: string,
-  itens: ItemCarrinho[],
+  itens: ItemRegistrado[],
   cliente: DadosCliente,
   valores: ResumoValores,
-  cupom?: Cupom,
+  cupom?: Cupom | null,
 ) {
   const L: string[] = []
-  L.push(`*Novo pedido — ${loja.nome}* (#${codigo})`, '')
+  L.push(`*Novo pedido — ${d.config.loja.nome}* (#${codigo})`, '')
   L.push('*Itens*')
   itens.forEach((i) => {
-    L.push(`${i.qtd}x ${tituloItem(i)} — ${moeda(precoUnitario(i) * i.qtd)}`)
-    detalhesItem(i).forEach((d) => L.push(`   • ${d}`))
+    L.push(`${i.qtd}x ${i.titulo} — ${moeda(i.total)}`)
+    i.detalhes.forEach((x) => L.push(`   • ${x}`))
   })
   L.push('')
   L.push(`Subtotal: ${moeda(valores.subtotal)}`)
-  if (valores.desconto > 0) L.push(`Desconto (${cupom?.codigo}): −${moeda(valores.desconto)}`)
-  if (cliente.modo === 'entrega') {
-    L.push(`Entrega: ${valores.taxa === null ? 'a confirmar' : moeda(valores.taxa)}`)
-  }
+  if (valores.desconto > 0) L.push(`Desconto${cupom ? ` (${cupom.codigo})` : ''}: −${moeda(valores.desconto)}`)
+  if (cliente.modo === 'entrega') L.push(`Entrega: ${valores.taxa === null ? 'a confirmar' : moeda(valores.taxa)}`)
   L.push(`*Total: ${moeda(valores.total)}*${cliente.modo === 'entrega' && valores.taxa === null ? ' + entrega' : ''}`)
   L.push('')
-  L.push('*Cliente*', `${cliente.nome}`, `${cliente.telefone}`, '')
+  L.push('*Cliente*', cliente.nome, cliente.telefone, '')
   if (cliente.modo === 'entrega') {
     L.push('*Entrega*')
     L.push(`${cliente.rua}, ${cliente.numero}${cliente.complemento ? ` — ${cliente.complemento}` : ''}`)
@@ -55,7 +54,7 @@ export function montarMensagem(
     L.push('*Retirada no local*')
   }
   L.push('')
-  const pg = loja.pagamentos.find((p) => p.id === cliente.pagamento)
+  const pg = d.config.pagamentos.find((p) => p.id === cliente.pagamento)
   L.push(`*Pagamento:* ${pg?.nome ?? cliente.pagamento}`)
   if (cliente.pagamento === 'dinheiro') L.push(cliente.troco ? `Troco para R$ ${cliente.troco}` : 'Não precisa de troco')
   if (cliente.observacao.trim()) L.push('', `*Observações:* ${cliente.observacao.trim()}`)
@@ -63,5 +62,5 @@ export function montarMensagem(
   return L.join('\n')
 }
 
-export const linkWhatsApp = (texto?: string) =>
-  `https://wa.me/${loja.contato.whatsapp}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
+export const linkWhatsApp = (numero: string, texto?: string) =>
+  `https://wa.me/${numero}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`

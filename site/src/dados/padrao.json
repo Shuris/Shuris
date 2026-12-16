@@ -1,0 +1,410 @@
+{
+  "config": {
+    "loja": {
+      "nome": "Pizza do Banana",
+      "slogan": "A fatia de alegria que faltava na sua noite em Palotina!",
+      "descricao": "Delivery de pizza em Palotina – PR: até 3 sabores, tamanhos para dividir e pedido direto pelo WhatsApp."
+    },
+    "contato": {
+      "telefoneExibicao": "(44) 99848-3931",
+      "whatsapp": "5544998483931",
+      "instagram": "pizzadobananapalotina",
+      "facebook": ""
+    },
+    "endereco": {
+      "logradouro": "Rua 5 de Julho, esquina com R. Cândido Portinari, 361 — Sala A",
+      "bairro": "Bela Vista",
+      "cidade": "Palotina",
+      "uf": "PR",
+      "cep": "85950-000",
+      "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Pizza+do+Banana+Palotina+Rua+5+de+Julho+361+Bela+Vista"
+    },
+    "fusoHorario": "America/Sao_Paulo",
+    "horarios": {
+      "0": [
+        {
+          "abre": "18:00",
+          "fecha": "23:30"
+        }
+      ],
+      "1": [
+        {
+          "abre": "18:00",
+          "fecha": "23:00"
+        }
+      ],
+      "2": [
+        {
+          "abre": "18:00",
+          "fecha": "23:00"
+        }
+      ],
+      "3": [
+        {
+          "abre": "18:00",
+          "fecha": "23:00"
+        }
+      ],
+      "4": [
+        {
+          "abre": "18:00",
+          "fecha": "23:00"
+        }
+      ],
+      "5": [
+        {
+          "abre": "18:00",
+          "fecha": "23:30"
+        }
+      ],
+      "6": [
+        {
+          "abre": "18:00",
+          "fecha": "23:30"
+        }
+      ]
+    },
+    "entrega": {
+      "permiteRetirada": true,
+      "taxasPorBairro": [],
+      "pedidoMinimo": null,
+      "tempoEstimado": ""
+    },
+    "pagamentos": [
+      {
+        "id": "pix",
+        "nome": "Pix",
+        "detalhe": "Chave enviada pelo atendente",
+        "ativo": true
+      },
+      {
+        "id": "cartao",
+        "nome": "Cartão na entrega",
+        "detalhe": "Crédito ou débito",
+        "ativo": true
+      },
+      {
+        "id": "dinheiro",
+        "nome": "Dinheiro",
+        "detalhe": "Informe se precisa de troco",
+        "ativo": true
+      }
+    ],
+    "aparencia": {
+      "logoUrl": "",
+      "bannerUrl": "",
+      "faixaDemo": true,
+      "sobre": {
+        "titulo": "Pizza de família, do jeito de Palotina",
+        "texto": "A Pizza do Banana nasceu para ser a parte boa da noite: pizza bem servida, em tamanhos que dão pra dividir com a casa inteira e sabores que fazem a mesa discutir qual vai ser a próxima.",
+        "citacao": "Vou te mandar tantos clientes que será impossível não saber que fui eu.",
+        "citacaoAutor": "Ass.: Deus — recado pendurado na nossa fachada",
+        "imagemUrl": ""
+      },
+      "tampa": {
+        "ativo": true,
+        "titulo": "Abriu a caixa? Olha a tampa.",
+        "texto": "De vez em quando, a tampa da sua pizza vem premiada. Fique de olho nas nossas redes para saber as regras e os prêmios da vez."
+      }
+    },
+    "cardapio": {
+      "regraPreco": "maior",
+      "tamanhos": [
+        {
+          "id": "media",
+          "nome": "Média",
+          "descricao": "6 fatias · até 2 sabores",
+          "maxSabores": 2
+        },
+        {
+          "id": "grande",
+          "nome": "Grande",
+          "descricao": "8 fatias · até 3 sabores",
+          "maxSabores": 3
+        },
+        {
+          "id": "gigante",
+          "nome": "Gigante",
+          "descricao": "12 fatias · até 3 sabores · pra família toda",
+          "maxSabores": 3
+        }
+      ],
+      "bordas": [
+        {
+          "id": "sem",
+          "nome": "Sem borda recheada",
+          "precos": {
+            "media": 0,
+            "grande": 0,
+            "gigante": 0
+          }
+        },
+        {
+          "id": "catupiry",
+          "nome": "Borda de catupiry",
+          "precos": {
+            "media": 10,
+            "grande": 12,
+            "gigante": 16
+          }
+        },
+        {
+          "id": "cheddar",
+          "nome": "Borda de cheddar",
+          "precos": {
+            "media": 10,
+            "grande": 12,
+            "gigante": 16
+          }
+        },
+        {
+          "id": "chocolate",
+          "nome": "Borda de chocolate",
+          "precos": {
+            "media": 12,
+            "grande": 14,
+            "gigante": 18
+          }
+        }
+      ]
+    },
+    "pedidos": {
+      "registrar": true
+    }
+  },
+  "categorias": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "nome": "Pizzas salgadas",
+      "descricao": "As salgadas da casa.",
+      "tipo": "pizza",
+      "ordem": 1,
+      "visivel": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "nome": "Pizzas doces",
+      "descricao": "Pra fechar a noite — ou dividir a pizza com uma salgada.",
+      "tipo": "pizza",
+      "ordem": 2,
+      "visivel": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "nome": "Bebidas",
+      "descricao": "Pra acompanhar.",
+      "tipo": "simples",
+      "ordem": 3,
+      "visivel": true
+    }
+  ],
+  "produtos": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "categoriaId": "00000000-0000-4000-8000-000000000001",
+      "nome": "Calabresa",
+      "descricao": "Mussarela, calabresa fatiada e orégano.",
+      "imagemUrl": "/img/calabresa.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 52,
+        "grande": 64,
+        "gigante": 89
+      },
+      "precosPromocionais": {},
+      "cor": "#C7372F",
+      "ordem": 1,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "categoriaId": "00000000-0000-4000-8000-000000000001",
+      "nome": "Presunto",
+      "descricao": "Molho de tomate, presunto e bastante mussarela gratinada.",
+      "imagemUrl": "/img/presunto.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 52,
+        "grande": 64,
+        "gigante": 89
+      },
+      "precosPromocionais": {},
+      "cor": "#E7A3A8",
+      "ordem": 2,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "categoriaId": "00000000-0000-4000-8000-000000000001",
+      "nome": "Presunto com Milho",
+      "descricao": "Mussarela, presunto em cubos e milho verde.",
+      "imagemUrl": "/img/milho.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 52,
+        "grande": 64,
+        "gigante": 89
+      },
+      "precosPromocionais": {},
+      "cor": "#EBC63A",
+      "ordem": 3,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "categoriaId": "00000000-0000-4000-8000-000000000001",
+      "nome": "Strogonoff com Batata Palha",
+      "descricao": "Strogonoff cremoso, mussarela e uma montanha de batata palha.",
+      "imagemUrl": "/img/batata.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 58,
+        "grande": 72,
+        "gigante": 99
+      },
+      "precosPromocionais": {},
+      "cor": "#E2B455",
+      "ordem": 4,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000105",
+      "categoriaId": "00000000-0000-4000-8000-000000000002",
+      "nome": "Chocolate com Morango",
+      "descricao": "Chocolate ao leite, morangos frescos e fios de leite condensado.",
+      "imagemUrl": "/img/morango.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 55,
+        "grande": 68,
+        "gigante": 94
+      },
+      "precosPromocionais": {},
+      "cor": "#7A3B2A",
+      "ordem": 5,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000106",
+      "categoriaId": "00000000-0000-4000-8000-000000000002",
+      "nome": "Brigadeiro",
+      "descricao": "Chocolate cremoso coberto de granulado.",
+      "imagemUrl": "/img/granulado.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 55,
+        "grande": 68,
+        "gigante": 94
+      },
+      "precosPromocionais": {},
+      "cor": "#4E2A1E",
+      "ordem": 6,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000107",
+      "categoriaId": "00000000-0000-4000-8000-000000000002",
+      "nome": "Chocolate com Coco",
+      "descricao": "Chocolate ao leite e coco ralado.",
+      "imagemUrl": "/img/coco.webp",
+      "imagemCaminho": null,
+      "preco": null,
+      "precoPromocional": null,
+      "precos": {
+        "media": 55,
+        "grande": 68,
+        "gigante": 94
+      },
+      "precosPromocionais": {},
+      "cor": "#9A6A55",
+      "ordem": 7,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000201",
+      "categoriaId": "00000000-0000-4000-8000-000000000003",
+      "nome": "Refrigerante 2 L",
+      "descricao": "Consulte os sabores disponíveis.",
+      "imagemUrl": null,
+      "imagemCaminho": null,
+      "preco": 14,
+      "precoPromocional": null,
+      "precos": {},
+      "precosPromocionais": {},
+      "cor": "#E2B455",
+      "ordem": 1,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "categoriaId": "00000000-0000-4000-8000-000000000003",
+      "nome": "Refrigerante lata 350 ml",
+      "descricao": "Consulte os sabores disponíveis.",
+      "imagemUrl": null,
+      "imagemCaminho": null,
+      "preco": 6,
+      "precoPromocional": null,
+      "precos": {},
+      "precosPromocionais": {},
+      "cor": "#E2B455",
+      "ordem": 2,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000203",
+      "categoriaId": "00000000-0000-4000-8000-000000000003",
+      "nome": "Água mineral 500 ml",
+      "descricao": "Sem gás.",
+      "imagemUrl": null,
+      "imagemCaminho": null,
+      "preco": 4,
+      "precoPromocional": null,
+      "precos": {},
+      "precosPromocionais": {},
+      "cor": "#E2B455",
+      "ordem": 3,
+      "ativo": true,
+      "disponivel": true,
+      "destaque": false
+    }
+  ],
+  "cupons": [
+    {
+      "codigo": "BANANA10",
+      "tipo": "percentual",
+      "valor": 10,
+      "descricao": "10% de desconto (cupom de demonstração)",
+      "minimo": null
+    }
+  ]
+}

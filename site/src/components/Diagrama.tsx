@@ -1,6 +1,8 @@
-import { buscarSabor } from '../lib/pedido'
+import type { Dados } from '../dados/tipos'
+import { buscarProduto } from '../lib/pedido'
 
 interface Props {
+  dados: Dados
   saboresIds: string[]
   slots: number
   slotAtivo?: number
@@ -25,11 +27,11 @@ function centroSetor(i: number, n: number) {
 }
 
 /** Pizza vista de cima, dividida em fatias por sabor — como o divisor da caixa. */
-export function Diagrama({ saboresIds, slots, slotAtivo, aoClicarSlot }: Props) {
+export function Diagrama({ dados, saboresIds, slots, slotAtivo, aoClicarSlot }: Props) {
   return (
-    <svg className="diagrama" viewBox="0 0 200 200" role="img" aria-label={descricao(saboresIds, slots)}>
+    <svg className="diagrama" viewBox="0 0 200 200" role="img" aria-label={descricao(dados, saboresIds, slots)}>
       <defs>
-        <pattern id="textura" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(25)">
+        <pattern id={`textura`} width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(25)">
           <circle cx="3" cy="4" r="1.6" fill="rgba(255,255,255,.28)" />
           <circle cx="10" cy="10" r="1.1" fill="rgba(0,0,0,.12)" />
         </pattern>
@@ -37,7 +39,7 @@ export function Diagrama({ saboresIds, slots, slotAtivo, aoClicarSlot }: Props) 
       <circle cx={C} cy={C} r={98} className="diagrama__borda" />
       <circle cx={C} cy={C} r={R + 2} className="diagrama__massa" />
       {Array.from({ length: slots }, (_, i) => {
-        const sabor = saboresIds[i] ? buscarSabor(saboresIds[i]) : undefined
+        const sabor = saboresIds[i] ? buscarProduto(dados, saboresIds[i]) : undefined
         const centro = centroSetor(i, slots)
         const clicavel = !!aoClicarSlot
         return (
@@ -74,8 +76,8 @@ export function Diagrama({ saboresIds, slots, slotAtivo, aoClicarSlot }: Props) 
   )
 }
 
-function descricao(ids: string[], slots: number) {
-  const nomes = ids.map((id) => buscarSabor(id)?.nome).filter(Boolean)
+function descricao(dados: Dados, ids: string[], slots: number) {
+  const nomes = ids.map((id) => buscarProduto(dados, id)?.nome).filter(Boolean)
   const faltam = slots - nomes.length
   return `Pizza dividida em ${slots} ${slots === 1 ? 'parte' : 'partes'}${nomes.length ? `: ${nomes.join(', ')}` : ''}${faltam > 0 ? `; ${faltam} a escolher` : ''}`
 }

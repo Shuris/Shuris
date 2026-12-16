@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { Config } from '../dados/tipos'
 import { statusLoja } from './horario'
 
 /** Adiciona `.visivel` aos elementos `.revelar` quando entram na tela. */
@@ -24,12 +25,12 @@ export function useRevelar() {
   })
 }
 
-/** Status aberto/fechado, atualizado a cada minuto. */
-export function useStatusLoja() {
-  const [status, setStatus] = useState(() => statusLoja())
+/** Status aberto/fechado, recalculado a cada 30 s. */
+export function useStatusLoja(cfg: Config) {
+  const [agora, setAgora] = useState(() => Date.now())
   useEffect(() => {
-    const t = window.setInterval(() => setStatus(statusLoja()), 30_000)
+    const t = window.setInterval(() => setAgora(Date.now()), 30_000)
     return () => window.clearInterval(t)
   }, [])
-  return status
+  return statusLoja(cfg, new Date(agora))
 }

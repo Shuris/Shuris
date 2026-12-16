@@ -1,21 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
-import type { Cupom } from '../data/loja'
+import type { Cupom } from '../dados/tipos'
+import { buscarCupom } from '../lib/cupom'
 import { ler, gravar } from '../lib/storage'
-import {
-  assinatura,
-  itemValido,
-  novoUid,
-  precoUnitario,
-  validarCupom,
-  valorDesconto,
-  type ItemCarrinho,
-  type ItemPizza,
-  type ItemProduto,
-} from '../lib/pedido'
+import { assinatura, itemValido, novoUid, precoUnitario, valorDesconto, type ItemCarrinho, type NovoItem } from '../lib/pedido'
+import { useDados } from './dados'
 
-const CHAVE = 'pdb:carrinho:v1'
-
-type NovoItem = Omit<ItemPizza, 'uid' | 'qtd'> | Omit<ItemProduto, 'uid' | 'qtd'>
+const CHAVE = 'pdb:carrinho:v2'
+const CHAVE_CUPOM = 'pdb:cupom:v2'
 
 type Acao =
   | { tipo: 'adicionar'; item: NovoItem; qtd: number }
@@ -29,9 +20,7 @@ function reducer(estado: ItemCarrinho[], acao: Acao): ItemCarrinho[] {
     case 'adicionar': {
       const chave = assinatura(acao.item)
       const existente = estado.find((i) => assinatura(i) === chave)
-      if (existente) {
-        return estado.map((i) => (i === existente ? { ...i, qtd: Math.min(99, i.qtd + acao.qtd) } : i))
-      }
+      if (existente) return estado.map((i) => (i === existente ? { ...i, qtd: Math.min(99, i.qtd + acao.qtd) } : i))
       return [...estado, { ...acao.item, uid: novoUid(), qtd: acao.qtd } as ItemCarrinho]
     }
     case 'quantidade':
@@ -46,44 +35,69 @@ function reducer(estado: ItemCarrinho[], acao: Acao): ItemCarrinho[] {
   }
 }
 
-function carregar(): ItemCarrinho[] {
-  const salvo = ler<unknown>(CHAVE, [])
-  return Array.isArray(salvo) ? salvo.filter(itemValido) : []
-}
-
 interface Ctx {
   itens: ItemCarrinho[]
   quantidadeTotal: number
   subtotal: number
   desconto: number
-  cupom?: Cupom
+  cupom: Cupom | null
   adicionar: (item: NovoItem, qtd?: number) => void
   alterarQtd: (uid: string, qtd: number) => void
   remover: (uid: string) => void
   limpar: () => void
-  aplicarCupom: (codigo: string) => string | null
+  aplicarCupom: (codigo: string) => Promise<string | null>
   removerCupom: () => void
   aberto: boolean
   abrir: () => void
   fechar: () => void
   aviso: { texto: string; id: number } | null
+  avisar: (texto: string) => void
 }
 
 const CarrinhoCtx = createContext<Ctx | null>(null)
 
 export function CarrinhoProvider({ children }: { children: ReactNode }) {
-  const [itens, dispatch] = useReducer(reducer, undefined, carregar)
-  const [codigoCupom, setCodigoCupom] = useState<string>(() => ler('pdb:cupom', ''))
+  const dados = useDados()
+  const [brutos, dispatch] = useReducer(reducer, undefined, () => {
+    const salvo = ler<unknown>(CHAVE, [])
+    return (Array.isArray(salvo) ? salvo : []) as ItemCarrinho[]
+  })
+  const [cupom, setCupom] = useState<Cupom | null>(() => ler<Cupom | null>(CHAVE_CUPOM, null))
   const [aberto, setAberto] = useState(false)
   const [aviso, setAviso] = useState<{ texto: string; id: number } | null>(null)
 
-  useEffect(() => gravar(CHAVE, itens), [itens])
-  useEffect(() => gravar('pdb:cupom', codigoCupom), [codigoCupom])
+  // Itens que deixaram de existir/estar disponíveis no cardápio saem do carrinho
+  const itens = useMemo(() => brutos.filter((i) => itemValido(dados, i)), [brutos, dados])
+  const removidos = brutos.length - itens.length
+
+  useEffect(() => {
+    if (removidos > 0) {
+      dispatch({ tipo: 'substituir', itens })
+      setAviso({ texto: 'O cardápio mudou: removemos item(ns) indisponível(is)', id: Date.now() })
+    }
+  }, [removidos, itens])
+
+  useEffect(() => gravar(CHAVE, brutos), [brutos])
+  useEffect(() => gravar(CHAVE_CUPOM, cupom), [cupom])
+
+  // Revalida o cupom salvo (pode ter sido desativado no painel)
+  useEffect(() => {
+    if (!cupom) return
+    let ativo = true
+    buscarCupom(cupom.codigo)
+      .then((c) => ativo && setCupom(c))
+      .catch(() => {})
+    return () => {
+      ativo = false
+    }
+    // só na abertura do site
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Sincroniza entre abas abertas
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === CHAVE) dispatch({ tipo: 'substituir', itens: carregar() })
+      if (e.key === CHAVE) dispatch({ tipo: 'substituir', itens: ler<ItemCarrinho[]>(CHAVE, []) })
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
@@ -91,21 +105,17 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!aviso) return
-    const t = window.setTimeout(() => setAviso(null), 2600)
+    const t = window.setTimeout(() => setAviso(null), 2800)
     return () => window.clearTimeout(t)
   }, [aviso])
 
   const subtotal = useMemo(
-    () => Math.round(itens.reduce((s, i) => s + precoUnitario(i) * i.qtd, 0) * 100) / 100,
-    [itens],
+    () => Math.round(itens.reduce((s, i) => s + precoUnitario(dados, i) * i.qtd, 0) * 100) / 100,
+    [itens, dados],
   )
-  const cupom = codigoCupom ? validarCupom(codigoCupom, subtotal).cupom : undefined
   const desconto = valorDesconto(cupom, subtotal)
 
-  const adicionar = useCallback((item: NovoItem, qtd = 1) => {
-    dispatch({ tipo: 'adicionar', item, qtd })
-    setAviso({ texto: 'Adicionado ao pedido', id: Date.now() })
-  }, [])
+  const avisar = useCallback((texto: string) => setAviso({ texto, id: Date.now() }), [])
 
   const valor: Ctx = {
     itens,
@@ -113,24 +123,33 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
     subtotal,
     desconto,
     cupom,
-    adicionar,
+    adicionar: (item, qtd = 1) => {
+      dispatch({ tipo: 'adicionar', item, qtd })
+      avisar('Adicionado ao pedido')
+    },
     alterarQtd: (uid, qtd) => dispatch({ tipo: 'quantidade', uid, qtd }),
     remover: (uid) => dispatch({ tipo: 'remover', uid }),
     limpar: () => {
       dispatch({ tipo: 'limpar' })
-      setCodigoCupom('')
+      setCupom(null)
     },
-    aplicarCupom: (codigo) => {
-      const r = validarCupom(codigo, subtotal)
-      if (r.erro) return r.erro
-      setCodigoCupom(r.cupom!.codigo)
-      return null
+    aplicarCupom: async (codigo) => {
+      try {
+        const c = await buscarCupom(codigo)
+        if (!c) return 'Cupom não encontrado.'
+        if (c.minimo && subtotal < c.minimo) return `Válido para pedidos a partir de R$ ${c.minimo.toFixed(2).replace('.', ',')}.`
+        setCupom(c)
+        return null
+      } catch {
+        return 'Não foi possível verificar o cupom. Tente de novo.'
+      }
     },
-    removerCupom: () => setCodigoCupom(''),
+    removerCupom: () => setCupom(null),
     aberto,
     abrir: () => setAberto(true),
     fechar: () => setAberto(false),
     aviso,
+    avisar,
   }
 
   return <CarrinhoCtx.Provider value={valor}>{children}</CarrinhoCtx.Provider>

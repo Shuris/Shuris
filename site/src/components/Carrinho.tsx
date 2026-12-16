@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Bike, Check, ExternalLink, Pencil, ShoppingBag, Store, Tag, Trash2, X } from 'lucide-react'
-import { loja } from '../data/loja'
 import { mascaraTelefone, moeda, parseMoeda, telefoneValido } from '../lib/format'
 import { useStatusLoja } from '../lib/hooks'
 import { detalhesItem, novoUid, precoUnitario, tituloItem, type ItemCarrinho } from '../lib/pedido'
+import { ErroPedido, itensLocais, registrarPedido } from '../lib/registrar'
 import { ler, gravar } from '../lib/storage'
 import { linkWhatsApp, montarMensagem, type DadosCliente } from '../lib/whatsapp'
 import { useCarrinho } from '../store/carrinho'
+import { useDados } from '../store/dados'
 import { useUi } from '../store/ui'
 import { Dialogo } from './Dialogo'
 import { IconeWhatsApp } from './Icones'
@@ -23,7 +24,7 @@ const clienteVazio: DadosCliente = {
   bairro: '',
   complemento: '',
   referencia: '',
-  pagamento: loja.pagamentos[0]?.id ?? '',
+  pagamento: '',
   troco: '',
   observacao: '',
 }
@@ -36,10 +37,11 @@ const etapas: { id: Etapa; nome: string }[] = [
 
 function useValores(modo: DadosCliente['modo'], bairro: string) {
   const { subtotal, desconto } = useCarrinho()
-  const lista = loja.entrega.taxasPorBairro
+  const { config } = useDados()
+  const lista = config.entrega.taxasPorBairro
   let taxa: number | null = null
   if (modo === 'retirada') taxa = 0
-  else if (lista.length) taxa = lista.find((b) => b.bairro === bairro)?.taxa ?? null
+  else if (lista.length) taxa = lista.find((b) => b.bairro.toLowerCase() === bairro.trim().toLowerCase())?.taxa ?? null
   const total = Math.max(0, subtotal - desconto + (taxa ?? 0))
   return { subtotal, desconto, taxa: modo === 'retirada' ? 0 : taxa, total }
 }
@@ -48,17 +50,18 @@ function useValores(modo: DadosCliente['modo'], bairro: string) {
 
 function LinhaItem({ item, editavel }: { item: ItemCarrinho; editavel: boolean }) {
   const { alterarQtd, remover } = useCarrinho()
-  const titulo = tituloItem(item)
+  const dados = useDados()
+  const titulo = tituloItem(dados, item)
   return (
     <li className="item">
       <div className="item__info">
         <strong>{titulo}</strong>
-        {detalhesItem(item).map((d) => (
+        {detalhesItem(dados, item).map((d) => (
           <span key={d}>{d}</span>
         ))}
       </div>
       <div className="item__lado">
-        <span className="item__preco">{moeda(precoUnitario(item) * item.qtd)}</span>
+        <span className="item__preco">{moeda(precoUnitario(dados, item) * item.qtd)}</span>
         {editavel ? (
           <div className="item__ctrl">
             <Quantidade compacto min={0} valor={item.qtd} rotulo={titulo} aoMudar={(n) => alterarQtd(item.uid, n)} />
@@ -80,7 +83,7 @@ function Cupom() {
   const { cupom, aplicarCupom, removerCupom } = useCarrinho()
   const [codigo, setCodigo] = useState('')
   const [erro, setErro] = useState<string | null>(null)
-  if (!loja.cupons.length) return null
+  const [verificando, setVerificando] = useState(false)
   if (cupom) {
     return (
       <div className="cupom cupom--ok">
@@ -97,10 +100,12 @@ function Cupom() {
   return (
     <form
       className="cupom"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
         if (!codigo.trim()) return setErro('Digite o código do cupom.')
-        const r = aplicarCupom(codigo)
+        setVerificando(true)
+        const r = await aplicarCupom(codigo)
+        setVerificando(false)
         setErro(r)
         if (!r) setCodigo('')
       }}
@@ -121,7 +126,9 @@ function Cupom() {
         aria-invalid={!!erro}
         aria-describedby={erro ? 'cupom-erro' : undefined}
       />
-      <button type="submit">Aplicar</button>
+      <button type="submit" disabled={verificando}>
+        {verificando ? 'Verificando…' : 'Aplicar'}
+      </button>
       {erro && (
         <p id="cupom-erro" className="cupom__erro" role="alert">
           {erro}
@@ -165,7 +172,7 @@ function Totais({ modo, bairro }: { modo: DadosCliente['modo']; bairro: string }
 
 type Erros = Partial<Record<keyof DadosCliente, string>>
 
-function validar(c: DadosCliente, total: number): Erros {
+function validar(c: DadosCliente, total: number, pagamentos: string[], bairros: string[]): Erros {
   const e: Erros = {}
   if (c.nome.trim().length < 2) e.nome = 'Informe seu nome.'
   if (!telefoneValido(c.telefone)) e.telefone = 'Informe um telefone com DDD.'
@@ -173,8 +180,10 @@ function validar(c: DadosCliente, total: number): Erros {
     if (c.rua.trim().length < 3) e.rua = 'Informe a rua.'
     if (!c.numero.trim()) e.numero = 'Informe o número (ou "s/n").'
     if (!c.bairro.trim()) e.bairro = 'Informe o bairro.'
+    else if (bairros.length && !bairros.some((b) => b.toLowerCase() === c.bairro.trim().toLowerCase()))
+      e.bairro = 'Escolha um bairro da lista.'
   }
-  if (!c.pagamento) e.pagamento = 'Escolha a forma de pagamento.'
+  if (!c.pagamento || !pagamentos.includes(c.pagamento)) e.pagamento = 'Escolha a forma de pagamento.'
   if (c.pagamento === 'dinheiro' && c.troco) {
     const v = parseMoeda(c.troco)
     if (v === null) e.troco = 'Valor inválido.'
@@ -223,6 +232,8 @@ function Formulario({
   aoContinuar: () => void
 }) {
   const [erros, setErros] = useState<Erros>({})
+  const { config } = useDados()
+  const pagamentos = config.pagamentos.filter((p) => p.ativo)
   const v = useValores(cliente.modo, cliente.bairro)
   const set = <K extends keyof DadosCliente>(k: K, valor: DadosCliente[K]) => {
     setCliente({ ...cliente, [k]: valor })
@@ -236,7 +247,7 @@ function Formulario({
 
   function enviar(e: FormEvent) {
     e.preventDefault()
-    const er = validar(cliente, v.total)
+    const er = validar(cliente, v.total, pagamentos.map((p) => p.id), config.entrega.taxasPorBairro.map((b) => b.bairro))
     setErros(er)
     const primeiro = Object.keys(er)[0]
     if (primeiro) {
@@ -246,11 +257,11 @@ function Formulario({
     aoContinuar()
   }
 
-  const bairros = loja.entrega.taxasPorBairro
+  const bairros = config.entrega.taxasPorBairro
 
   return (
     <form id="form-dados" className="form" onSubmit={enviar} noValidate>
-      {loja.entrega.permiteRetirada && (
+      {config.entrega.permiteRetirada && (
         <div className="modo" role="radiogroup" aria-label="Como você quer receber?">
           {(
             [
@@ -327,7 +338,7 @@ function Formulario({
           <div>
             <strong>Retirada na pizzaria</strong>
             <span>
-              {loja.endereco.logradouro} · {loja.endereco.bairro}
+              {config.endereco.logradouro} · {config.endereco.bairro}
             </span>
           </div>
         </div>
@@ -336,7 +347,7 @@ function Formulario({
       <fieldset>
         <legend>Pagamento</legend>
         <div className="pagamentos" role="radiogroup" aria-label="Forma de pagamento" id="f-pagamento" tabIndex={-1}>
-          {loja.pagamentos.map((p) => (
+          {pagamentos.map((p) => (
             <label key={p.id} className={cliente.pagamento === p.id ? 'on' : ''}>
               <input type="radio" name="pagamento" checked={cliente.pagamento === p.id} onChange={() => set('pagamento', p.id)} />
               <strong>{p.nome}</strong>
@@ -369,8 +380,9 @@ function Formulario({
 
 function Revisao({ cliente, irPara }: { cliente: DadosCliente; irPara: (e: Etapa) => void }) {
   const { itens } = useCarrinho()
-  const status = useStatusLoja()
-  const pg = loja.pagamentos.find((p) => p.id === cliente.pagamento)
+  const { config } = useDados()
+  const status = useStatusLoja(config)
+  const pg = config.pagamentos.find((p) => p.id === cliente.pagamento)
   return (
     <div className="revisao">
       {!status.aberto && (
@@ -410,7 +422,7 @@ function Revisao({ cliente, irPara }: { cliente: DadosCliente; irPara: (e: Etapa
             {cliente.referencia && ` · ${cliente.referencia}`}
           </p>
         ) : (
-          <p>Retirar em {loja.endereco.logradouro}</p>
+          <p>Retirar em {config.endereco.logradouro}</p>
         )}
         <p>
           Pagamento: <strong>{pg?.nome}</strong>
@@ -428,11 +440,22 @@ export function Carrinho() {
   const carrinho = useCarrinho()
   const { itens, aberto, fechar, cupom, limpar, subtotal, desconto } = carrinho
   const { abrirMontador } = useUi()
+  const dados = useDados()
+  const { config } = dados
   const [etapaEscolhida, setEtapa] = useState<Etapa>('itens')
   // Volta ao início se o carrinho esvaziar
   const etapa: Etapa = !itens.length && etapaEscolhida !== 'enviado' ? 'itens' : etapaEscolhida
-  const [cliente, setClienteState] = useState<DadosCliente>(() => ({ ...clienteVazio, ...ler<Partial<DadosCliente>>('pdb:cliente', {}), observacao: '', troco: '' }))
-  const [enviado, setEnviado] = useState<{ codigo: string; link: string } | null>(null)
+  const [clienteBruto, setClienteState] = useState<DadosCliente>(() => ({ ...clienteVazio, ...ler<Partial<DadosCliente>>('pdb:cliente', {}), observacao: '', troco: '' }))
+  // Garante modo e pagamento válidos com a configuração atual da loja
+  const pagamentosAtivos = config.pagamentos.filter((p) => p.ativo)
+  const cliente: DadosCliente = {
+    ...clienteBruto,
+    modo: config.entrega.permiteRetirada ? clienteBruto.modo : 'entrega',
+    pagamento: pagamentosAtivos.some((p) => p.id === clienteBruto.pagamento) ? clienteBruto.pagamento : (pagamentosAtivos[0]?.id ?? ''),
+  }
+  const [enviado, setEnviado] = useState<{ codigo: string; link: string; registrado: boolean } | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null)
   const corpoRef = useRef<HTMLDivElement>(null)
   const valores = useValores(cliente.modo, cliente.bairro)
 
@@ -451,16 +474,47 @@ export function Carrinho() {
     if (etapa === 'enviado' || etapa === 'itens') window.setTimeout(() => setEtapa('itens'), 250)
   }
 
-  const minimo = loja.entrega.pedidoMinimo
+  const minimo = cliente.modo === 'entrega' ? config.entrega.pedidoMinimo : null
   const abaixoMinimo = minimo !== null && subtotal - desconto < minimo
 
-  function enviarPedido() {
-    const codigo = novoUid().slice(0, 5).toUpperCase()
-    const msg = montarMensagem(codigo, itens, cliente, valores, cupom)
-    const link = linkWhatsApp(msg)
-    window.open(link, '_blank', 'noopener')
-    setEnviado({ codigo, link })
+  async function enviarPedido() {
+    setErroEnvio(null)
+    setEnviando(true)
+    // Abre a aba já no clique (navegadores bloqueiam janelas abertas depois de uma espera)
+    const janela = window.open('', '_blank')
+    let codigo = novoUid().slice(0, 5).toUpperCase()
+    let itensMsg = itensLocais(dados, itens)
+    let vals = valores
+    let registrado = false
+    try {
+      const r = await registrarPedido(dados, itens, cliente, cupom?.codigo ?? null)
+      if (r) {
+        codigo = r.numero
+        itensMsg = r.itens
+        vals = { subtotal: r.subtotal, desconto: r.desconto, taxa: cliente.modo === 'retirada' ? 0 : r.taxa, total: r.total }
+        registrado = true
+      }
+    } catch (e) {
+      if (e instanceof ErroPedido) {
+        // Problema no pedido (ex.: item ficou indisponível): o cliente corrige
+        janela?.close()
+        setErroEnvio(e.message)
+        setEnviando(false)
+        return
+      }
+      // Falha de conexão com o banco: o pedido segue normalmente pelo WhatsApp
+    }
+    const msg = montarMensagem(dados, codigo, itensMsg, cliente, vals, cupom)
+    const link = linkWhatsApp(config.contato.whatsapp, msg)
+    if (janela) {
+      janela.opener = null
+      janela.location.href = link
+    } else {
+      window.location.href = link
+    }
+    setEnviado({ codigo, link, registrado })
     setEtapa('enviado')
+    setEnviando(false)
     limpar()
   }
 
@@ -576,8 +630,13 @@ export function Carrinho() {
             )}
             {etapa === 'revisao' && (
               <>
-                <button className="btn btn--verde btn--bloco" onClick={enviarPedido}>
-                  <IconeWhatsApp size={20} /> Enviar pedido pelo WhatsApp
+                {erroEnvio && (
+                  <p className="carrinho__erro" role="alert">
+                    {erroEnvio}
+                  </p>
+                )}
+                <button className="btn btn--verde btn--bloco" onClick={enviarPedido} disabled={enviando}>
+                  <IconeWhatsApp size={20} /> {enviando ? 'Enviando…' : 'Enviar pedido pelo WhatsApp'}
                 </button>
                 <p className="carrinho__nota">
                   <ExternalLink size={12} /> Você confirma o envio na conversa do WhatsApp.

@@ -23,3 +23,9 @@ export function parseMoeda(valor: string): number | null {
   const n = Number(limpo)
   return Number.isFinite(n) ? n : null
 }
+
+/** Link tel: a partir do telefone exibido, ex.: "(44) 99848-3931" → "tel:+5544998483931". */
+export function linkTelefone(telefone: string) {
+  const d = telefone.replace(/\D/g, '')
+  return `tel:+${d.length <= 11 ? `55${d}` : d}`
+}

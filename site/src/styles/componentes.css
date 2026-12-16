@@ -1521,3 +1521,114 @@
     transform: translateY(-8px);
   }
 }
+
+/* --- Estados vindos do painel (indisponível, promoção, destaque) -------- */
+
+.cartao--off .cartao__area {
+  cursor: not-allowed;
+}
+.cartao--off .cartao__foto,
+.cartao--off .cartao__corpo {
+  opacity: 0.55;
+  filter: grayscale(0.7);
+}
+.cartao--off:hover {
+  transform: none;
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+.cartao--off:hover .cartao__foto img {
+  transform: none;
+}
+.cartao__selo--off {
+  background: var(--papel-2);
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+.cartao__selo--promo {
+  background: var(--vermelho);
+}
+.cartao__preco--promo > span {
+  color: var(--vermelho-escuro);
+}
+.cartao__preco s,
+.linha-produto__preco s,
+.sabor-opcao__preco s {
+  margin-right: 6px;
+  color: var(--cinza);
+  font-weight: 500;
+  font-size: 0.78em;
+}
+.linha-produto__foto {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+}
+.linha-produto__foto .foto__vazia span {
+  display: none;
+}
+.linha-produto__txt {
+  flex: 1;
+  min-width: 0;
+}
+.linha-produto h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.linha-produto--off {
+  background: var(--papel-2);
+}
+.linha-produto--off h3,
+.linha-produto--off .linha-produto__preco,
+.linha-produto--off .linha-produto__foto {
+  opacity: 0.55;
+}
+.etiqueta {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ouro);
+  color: var(--tinta);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.sabor-opcao.off {
+  background: var(--papel-2);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  cursor: not-allowed;
+  transform: none;
+}
+.sabor-opcao.off .sabor-opcao__txt,
+.sabor-opcao.off .montador__bolinha {
+  opacity: 0.45;
+}
+.sabor-opcao.off .sabor-opcao__preco small {
+  color: var(--cinza);
+  font-weight: 500;
+  font-size: 12px;
+}
+.carrinho__erro {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fbe5e3;
+  color: var(--vermelho-escuro);
+  font-size: 14px;
+  font-weight: 600;
+}
+.girando {
+  animation: girar 0.8s linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .girando {
+    animation-duration: 2.4s;
+  }
+}

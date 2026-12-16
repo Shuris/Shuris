@@ -1,6 +1,15 @@
 interface Props {
   claro?: boolean
   className?: string
+  nome?: string
+  imagem?: string
+}
+
+/** Divide o nome: última palavra em destaque, o resto em letra cursiva. */
+export function partesNome(nome: string) {
+  const p = nome.trim().split(/\s+/)
+  if (p.length < 2) return { script: '', destaque: nome }
+  return { script: p.slice(0, -1).join(' '), destaque: p[p.length - 1] }
 }
 
 /** Chapéu de chef em traço, como no logotipo impresso na caixa. */
@@ -22,17 +31,27 @@ export function Chapeu({ size = 28 }: { size?: number }) {
  * Recriação tipográfica do logotipo (script + caixa alta condensada).
  * Substituir por arquivo vetorial oficial quando disponível.
  */
-export function Logo({ claro, className = '' }: Props) {
+export function Logo({ claro, className = '', nome = 'Pizza do Banana', imagem }: Props) {
+  if (imagem) {
+    return (
+      <span className={`logo logo--imagem ${className}`}>
+        <img src={imagem} alt={nome} />
+      </span>
+    )
+  }
+  const { script, destaque } = partesNome(nome)
   return (
-    <span className={`logo ${claro ? 'logo--claro' : ''} ${className}`} aria-label="Pizza do Banana">
+    <span className={`logo ${claro ? 'logo--claro' : ''} ${className}`} aria-label={nome}>
       <span className="logo__chapeu">
         <Chapeu size={22} />
       </span>
-      <span className="logo__script" aria-hidden="true">
-        Pizza do
-      </span>
+      {script && (
+        <span className="logo__script" aria-hidden="true">
+          {script}
+        </span>
+      )}
       <span className="logo__nome" aria-hidden="true">
-        BANANA
+        {destaque.toUpperCase()}
       </span>
     </span>
   )

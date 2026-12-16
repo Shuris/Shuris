@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react'
 import { ShoppingBag, X } from 'lucide-react'
-import { loja } from '../data/loja'
 import { useStatusLoja } from '../lib/hooks'
 import { useCarrinho } from '../store/carrinho'
+import { useDados } from '../store/dados'
 import { Logo } from './Logo'
 
 export function FaixaDemo() {
-  const [visivel, setVisivel] = useState(() => {
+  const { config } = useDados()
+  const [fechada, setFechada] = useState(() => {
     try {
-      return loja.modoDemonstracao && sessionStorage.getItem('pdb:demo') !== '0'
+      return sessionStorage.getItem('pdb:demo') === '0'
     } catch {
-      return loja.modoDemonstracao
+      return false
     }
   })
-  if (!visivel) return null
+  if (!config.aparencia.faixaDemo || fechada) return null
   return (
     <div className="faixa-demo" role="note">
       <p>
@@ -23,7 +24,7 @@ export function FaixaDemo() {
         className="icone-btn"
         aria-label="Fechar aviso"
         onClick={() => {
-          setVisivel(false)
+          setFechada(true)
           try {
             sessionStorage.setItem('pdb:demo', '0')
           } catch {
@@ -38,7 +39,8 @@ export function FaixaDemo() {
 }
 
 export function Status({ claro }: { claro?: boolean }) {
-  const s = useStatusLoja()
+  const { config } = useDados()
+  const s = useStatusLoja(config)
   return (
     <span className={`status ${s.aberto ? 'status--aberto' : ''} ${claro ? 'status--claro' : ''}`}>
       <span className="status__ponto" aria-hidden="true" />
@@ -56,9 +58,10 @@ const links = [
 ]
 
 export function Topo() {
+  const { config } = useDados()
   const { quantidadeTotal, abrir } = useCarrinho()
   const [rolou, setRolou] = useState(false)
-  const [pulso, setPulso] = useState(false)
+  const [pulso, setPulso] = useState(0)
 
   useEffect(() => {
     const onScroll = () => setRolou(window.scrollY > 8)
@@ -67,18 +70,17 @@ export function Topo() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  useEffect(() => {
-    if (!quantidadeTotal) return
-    setPulso(true)
-    const t = window.setTimeout(() => setPulso(false), 450)
-    return () => window.clearTimeout(t)
-  }, [quantidadeTotal])
+  const [anterior, setAnterior] = useState(quantidadeTotal)
+  if (anterior !== quantidadeTotal) {
+    setAnterior(quantidadeTotal)
+    if (quantidadeTotal > anterior) setPulso((n) => n + 1)
+  }
 
   return (
     <header className={`topo ${rolou ? 'topo--rolou' : ''}`}>
       <div className="container topo__in">
-        <a href="#inicio" className="topo__marca" aria-label="Pizza do Banana — início">
-          <Logo />
+        <a href="#inicio" className="topo__marca" aria-label={`${config.loja.nome} — início`}>
+          <Logo nome={config.loja.nome} imagem={config.aparencia.logoUrl || undefined} />
         </a>
         <nav className="topo__nav" aria-label="Principal">
           {links.map((l) => (
@@ -92,6 +94,7 @@ export function Topo() {
             <Status />
           </span>
           <button
+            key={pulso}
             className={`topo__sacola ${pulso ? 'pulso' : ''}`}
             onClick={abrir}
             aria-label={`Abrir pedido, ${quantidadeTotal} ${quantidadeTotal === 1 ? 'item' : 'itens'}`}

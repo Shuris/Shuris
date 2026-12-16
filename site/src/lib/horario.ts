@@ -1,4 +1,4 @@
-import { loja, type DiaSemana, type Turno } from '../data/loja'
+import type { Config, Turno } from '../dados/tipos'
 
 export const nomesDias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
@@ -8,31 +8,27 @@ const paraMin = (hhmm: string) => {
 }
 
 /** Dia da semana e minutos desde 00:00 no fuso da loja. */
-export function agoraNaLoja(data = new Date()) {
-  const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: loja.fusoHorario,
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(data)
+export function agoraNaLoja(fuso: string, data = new Date()) {
+  let partes: Intl.DateTimeFormatPart[]
+  try {
+    partes = new Intl.DateTimeFormat('en-US', { timeZone: fuso, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(data)
+  } catch {
+    partes = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(data)
+  }
   const get = (t: string) => partes.find((p) => p.type === t)?.value ?? ''
-  const dia = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday')) as DiaSemana
+  const dia = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'))
   return { dia, minutos: Number(get('hour')) * 60 + Number(get('minute')) }
 }
 
 export interface Status {
   aberto: boolean
-  /** Texto curto: "Aberto agora" / "Fechado" */
   rotulo: string
-  /** Complemento: "fecha às 23:00" / "abre hoje às 18:00" */
   detalhe: string
 }
 
-const turnos = (dia: number): Turno[] => loja.horarios[(((dia % 7) + 7) % 7) as DiaSemana] ?? []
-
-export function statusLoja(data = new Date()): Status {
-  const { dia, minutos } = agoraNaLoja(data)
+export function statusLoja(cfg: Config, data = new Date()): Status {
+  const turnos = (dia: number): Turno[] => cfg.horarios[(((dia % 7) + 7) % 7).toString()] ?? []
+  const { dia, minutos } = agoraNaLoja(cfg.fusoHorario, data)
 
   // Turno de ontem que atravessa a meia-noite
   for (const t of turnos(dia - 1)) {
@@ -59,10 +55,18 @@ export function statusLoja(data = new Date()): Status {
 }
 
 /** Linhas da tabela de horários, começando na segunda-feira. */
-export function tabelaHorarios() {
-  return [1, 2, 3, 4, 5, 6, 0].map((d) => ({
-    dia: d,
-    nome: nomesDias[d],
-    texto: turnos(d).length ? turnos(d).map((t) => `${t.abre} – ${t.fecha}`).join(' · ') : 'Fechado',
-  }))
+export function tabelaHorarios(cfg: Config) {
+  return [1, 2, 3, 4, 5, 6, 0].map((d) => {
+    const t = cfg.horarios[String(d)] ?? []
+    return { dia: d, nome: nomesDias[d], texto: t.length ? t.map((x) => `${x.abre} – ${x.fecha}`).join(' · ') : 'Fechado' }
+  })
+}
+
+/** "Todos os dias a partir das 18h" — usado em textos curtos. */
+export function resumoHorario(cfg: Config) {
+  const aberturas = Object.values(cfg.horarios).flat().map((t) => t.abre)
+  if (!aberturas.length) return ''
+  const dias = Object.values(cfg.horarios).filter((t) => t.length).length
+  const menor = aberturas.sort()[0]
+  return `${dias === 7 ? 'Todos os dias' : 'Abrimos'} a partir das ${menor.replace(':00', 'h')}`
 }

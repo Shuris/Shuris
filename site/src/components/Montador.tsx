@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
-import { bordas, categorias, regraPrecoSabores, sabores, tamanhos } from '../data/cardapio'
 import { moeda } from '../lib/format'
-import { buscarSabor, precoPizza, precoSabor } from '../lib/pedido'
+import { buscarProduto, precoPizza, precoSabor, precoSaborCheio } from '../lib/pedido'
 import { useCarrinho } from '../store/carrinho'
+import { useDados } from '../store/dados'
 import { useUi } from '../store/ui'
 import { Diagrama } from './Diagrama'
 import { Dialogo } from './Dialogo'
@@ -14,13 +14,22 @@ const ordinal = ['1ª', '2ª', '3ª', '4ª']
 function Conteudo({ saborInicial, tamanhoInicial }: { saborInicial?: string; tamanhoInicial?: string }) {
   const { fecharMontador } = useUi()
   const { adicionar, abrir } = useCarrinho()
+  const dados = useDados()
+  const { tamanhos, bordas, regraPreco } = dados.config.cardapio
+  const categorias = dados.categorias.filter((c) => c.tipo === 'pizza')
+  const sabores = dados.produtos.filter((p) => categorias.some((c) => c.id === p.categoriaId))
 
-  const [tamanhoId, setTamanhoId] = useState(tamanhoInicial ?? (tamanhos[1] ?? tamanhos[0]).id)
-  const tamanho = tamanhos.find((t) => t.id === tamanhoId)!
+  const [tamanhoId, setTamanhoId] = useState(() => {
+    if (tamanhoInicial && tamanhos.some((t) => t.id === tamanhoInicial)) return tamanhoInicial
+    const preferidos = [tamanhos[1], tamanhos[0], ...tamanhos].filter(Boolean)
+    const comPreco = preferidos.find((t) => !saborInicial || precoSabor(dados, saborInicial, t.id) !== null)
+    return (comPreco ?? tamanhos[0]).id
+  })
+  const tamanho = tamanhos.find((t) => t.id === tamanhoId) ?? tamanhos[0]
   const [partes, setPartes] = useState(1)
   const [escolhidos, setEscolhidos] = useState<(string | undefined)[]>(saborInicial ? [saborInicial] : [])
   const [slotAtivo, setSlotAtivo] = useState(0)
-  const [bordaId, setBordaId] = useState(bordas[0].id)
+  const [bordaId, setBordaId] = useState((bordas.find((b) => b.id === 'sem') ?? bordas[0]).id)
   const [observacao, setObservacao] = useState('')
   const [qtd, setQtd] = useState(1)
   const [tentou, setTentou] = useState(false)
@@ -28,12 +37,18 @@ function Conteudo({ saborInicial, tamanhoInicial }: { saborInicial?: string; tam
   const lista = escolhidos.slice(0, partes)
   const completos = lista.filter(Boolean) as string[]
   const faltam = partes - completos.length
-  const preco = precoPizza(tamanhoId, completos, bordaId)
+  const preco = precoPizza(dados, tamanhoId, completos, bordaId)
 
   function mudarTamanho(id: string) {
     setTamanhoId(id)
+    // tira sabores que não têm preço neste tamanho
+    const validos = escolhidos.map((s) => (s && precoSabor(dados, s, id) !== null ? s : undefined))
+    setEscolhidos(validos)
     const max = tamanhos.find((t) => t.id === id)!.maxSabores
-    if (partes > max) mudarPartes(max)
+    const n = Math.min(partes, max)
+    setPartes(n)
+    const vazio = Array.from({ length: n }, (_, i) => i).find((i) => !validos[i])
+    setSlotAtivo(vazio ?? n - 1)
   }
 
   function mudarPartes(n: number) {
@@ -90,10 +105,10 @@ function Conteudo({ saborInicial, tamanhoInicial }: { saborInicial?: string; tam
 
       <div className="montador__corpo">
         <aside className="montador__visual">
-          <Diagrama saboresIds={lista as string[]} slots={partes} slotAtivo={faltam ? slotAtivo : undefined} aoClicarSlot={(i) => setSlotAtivo(i)} />
+          <Diagrama dados={dados} saboresIds={lista as string[]} slots={partes} slotAtivo={faltam ? slotAtivo : undefined} aoClicarSlot={(i) => setSlotAtivo(i)} />
           <ol className="montador__partes">
             {Array.from({ length: partes }, (_, i) => {
-              const s = lista[i] ? buscarSabor(lista[i]!) : undefined
+              const s = lista[i] ? buscarProduto(dados, lista[i]!) : undefined
               return (
                 <li key={i} className={`${slotAtivo === i && faltam ? 'ativo' : ''} ${s ? 'cheio' : ''}`}>
                   <button type="button" className="montador__parte" onClick={() => setSlotAtivo(i)}>
@@ -144,7 +159,7 @@ function Conteudo({ saborInicial, tamanhoInicial }: { saborInicial?: string; tam
             </div>
             {partes > 1 && (
               <p className="passo__nota">
-                {regraPrecoSabores === 'maior'
+                {regraPreco === 'maior'
                   ? 'Em pizzas com mais de um sabor, vale o preço do sabor mais caro.'
                   : 'Em pizzas com mais de um sabor, o preço é a média dos sabores.'}
               </p>
@@ -161,30 +176,41 @@ function Conteudo({ saborInicial, tamanhoInicial }: { saborInicial?: string; tam
                 Falta escolher {faltam} {faltam === 1 ? 'sabor' : 'sabores'}.
               </p>
             )}
-            {categorias
-              .filter((c) => c.id !== 'bebidas')
-              .map((c) => (
+            {categorias.map((c) => (
                 <div key={c.id} className="sabores-grupo">
                   <h4>{c.nome}</h4>
                   <ul className="sabores-lista">
                     {sabores
-                      .filter((s) => s.categoria === c.id)
+                      .filter((s) => s.categoriaId === c.id)
                       .map((s) => {
                         const naParte = lista.findIndex((x) => x === s.id)
+                        const precoS = precoSabor(dados, s.id, tamanhoId)
+                        const cheio = precoSaborCheio(dados, s.id, tamanhoId)
+                        const off = !s.disponivel || precoS === null
                         return (
                           <li key={s.id}>
                             <button
                               type="button"
-                              className={`sabor-opcao ${naParte >= 0 ? 'on' : ''}`}
+                              className={`sabor-opcao ${naParte >= 0 ? 'on' : ''} ${off ? 'off' : ''}`}
                               onClick={() => escolher(s.id)}
                               aria-pressed={naParte >= 0}
+                              disabled={off}
                             >
                               <span className="montador__bolinha" style={{ background: s.cor }} />
                               <span className="sabor-opcao__txt">
                                 <strong>{s.nome}</strong>
                                 <small>{s.descricao}</small>
                               </span>
-                              <span className="sabor-opcao__preco">{moeda(precoSabor(s.id, tamanhoId))}</span>
+                              <span className="sabor-opcao__preco">
+                                {off ? (
+                                  <small>{s.disponivel ? 'não há neste tamanho' : 'indisponível'}</small>
+                                ) : (
+                                  <>
+                                    {cheio !== null && precoS! < cheio && <s>{moeda(cheio)}</s>}
+                                    {moeda(precoS!)}
+                                  </>
+                                )}
+                              </span>
                               {naParte >= 0 && <Check size={18} className="sabor-opcao__ok" />}
                             </button>
                           </li>

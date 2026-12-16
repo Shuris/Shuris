@@ -948,3 +948,59 @@
     padding-bottom: calc(110px + env(safe-area-inset-bottom));
   }
 }
+
+/* --- Estados de carregamento / erro (página inteira) --------------------- */
+
+.tela-estado {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--cinza);
+}
+.tela-estado h1 {
+  font-size: 22px;
+  color: var(--tinta);
+}
+.tela-estado__chapeu {
+  color: var(--tinta);
+  animation: flutua 1.6s ease-in-out infinite;
+}
+@keyframes flutua {
+  50% {
+    transform: translateY(-6px) rotate(-6deg);
+  }
+}
+
+/* --- Ajustes para conteúdo editável pelo painel --------------------------- */
+
+.logo--imagem {
+  padding: 0;
+}
+.logo--imagem img {
+  height: 46px;
+  width: auto;
+  max-width: 180px;
+  object-fit: contain;
+}
+.rodape .logo--imagem img {
+  height: 56px;
+}
+.abertura__nome--longo {
+  font-size: clamp(64px, 10vw, 140px);
+}
+.abertura__titulo {
+  overflow-wrap: anywhere;
+}
+.destaques__lista {
+  grid-template-columns: repeat(var(--colunas, 4), 1fr);
+}
+@media (max-width: 900px) {
+  .destaques__lista {
+    grid-template-columns: 1fr 1fr;
+  }
+}
