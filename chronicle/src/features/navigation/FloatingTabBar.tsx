@@ -3,10 +3,12 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
+import { useOpenIdeaCount } from '@/db/ideas';
 import type { IconName } from '@/features/timeline/categories';
+import { useCurrentUniverse } from '@/features/universes/context';
 import { Tap } from '@/ui/Pressable';
 import { T } from '@/ui/Text';
-import { colors, fonts, shadowStrong } from '@/ui/theme';
+import { colors, fonts, shadowStrong, tones } from '@/ui/theme';
 
 export const TAB_META: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Linha', icon: 'timeline-text-outline' },
@@ -24,6 +26,8 @@ export const TAB_BAR_SPACE = 92;
  * shadow; the active tab is an ink block that grows to show its label.
  */
 export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const { id: uid } = useCurrentUniverse();
+  const { data: openIdeas } = useOpenIdeaCount(uid);
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 6 }]}>
       <View style={styles.bar}>
@@ -45,7 +49,12 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
                 }}
                 style={[styles.item, focused && styles.itemActive]}
               >
-                <MaterialCommunityIcons name={meta.icon} size={22} color={focused ? colors.paper : colors.inkSoft} />
+                <View>
+                  <MaterialCommunityIcons name={meta.icon} size={22} color={focused ? colors.paper : colors.inkSoft} />
+                  {route.name === 'ideas' && !focused && openIdeas ? (
+                    <Animated.View entering={FadeIn.duration(200)} style={styles.dot} />
+                  ) : null}
+                </View>
                 {focused ? (
                   <Animated.View entering={FadeIn.duration(220).delay(60)}>
                     <T style={styles.label} numberOfLines={1}>
@@ -86,5 +95,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   itemActive: { backgroundColor: colors.ink, paddingHorizontal: 16 },
+  dot: {
+    position: 'absolute',
+    top: -1,
+    right: -3,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: tones.coral,
+    borderWidth: 1.5,
+    borderColor: '#FBF9F6',
+  },
   label: { fontFamily: fonts.sansMedium, fontSize: 13.5, color: colors.paper },
 });

@@ -1,5 +1,5 @@
-import { SectionPending } from '@/features/shared/SectionPending';
+import { IdeasScreen } from '@/features/ideas/IdeasScreen';
 
 export default function Ideas() {
-  return <SectionPending icon="lightbulb-outline" tone="sun" title="Caixa de ideias" message="A captura rápida de ideias chega na Etapa 3." />;
+  return <IdeasScreen />;
 }

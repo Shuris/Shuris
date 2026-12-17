@@ -10,7 +10,7 @@ export const go = {
   editUniverse: (id: string) => router.push({ pathname: '/universe-form', params: { id } }),
   switcher: (current: string) => router.push({ pathname: '/switcher', params: { current } }),
   event: (uid: string, eid: string) => router.push({ pathname: '/u/[uid]/event/[eid]', params: { uid, eid } }),
-  newEvent: (uid: string, opts: { after?: string; before?: string; year?: number } = {}) =>
+  newEvent: (uid: string, opts: { after?: string; before?: string; year?: number; idea?: string } = {}) =>
     router.push({
       pathname: '/u/[uid]/event-form',
       params: {
@@ -18,6 +18,7 @@ export const go = {
         ...(opts.after ? { after: opts.after } : {}),
         ...(opts.before ? { before: opts.before } : {}),
         ...(opts.year != null ? { year: String(opts.year) } : {}),
+        ...(opts.idea ? { idea: opts.idea } : {}),
       },
     }),
   editEvent: (uid: string, eid: string) => router.push({ pathname: '/u/[uid]/event-form', params: { uid, eid } }),
@@ -26,14 +27,24 @@ export const go = {
   categoryForm: (uid: string, kind: NotebookKind, cid?: string) =>
     router.push({ pathname: '/u/[uid]/category-form', params: cid ? { uid, kind, cid } : { uid, kind } }),
   entry: (uid: string, id: string) => router.push({ pathname: '/u/[uid]/entry/[id]', params: { uid, id } }),
-  entryForm: (uid: string, kind: NotebookKind, opts: { id?: string; cid?: string | null } = {}) =>
+  entryForm: (uid: string, kind: NotebookKind, opts: { id?: string; cid?: string | null; idea?: string } = {}) =>
     router.push({
       pathname: '/u/[uid]/entry-form',
-      params: { uid, kind, ...(opts.id ? { id: opts.id } : {}), ...(opts.cid ? { cid: opts.cid } : {}) },
+      params: {
+        uid,
+        kind,
+        ...(opts.id ? { id: opts.id } : {}),
+        ...(opts.cid ? { cid: opts.cid } : {}),
+        ...(opts.idea ? { idea: opts.idea } : {}),
+      },
     }),
   character: (uid: string, id: string) => router.push({ pathname: '/u/[uid]/character/[id]', params: { uid, id } }),
-  characterForm: (uid: string, id?: string) =>
-    router.push({ pathname: '/u/[uid]/character-form', params: id ? { uid, id } : { uid } }),
+  characterForm: (uid: string, id?: string, opts: { idea?: string } = {}) =>
+    router.push({
+      pathname: '/u/[uid]/character-form',
+      params: { uid, ...(id ? { id } : {}), ...(opts.idea ? { idea: opts.idea } : {}) },
+    }),
+  idea: (uid: string, id: string) => router.push({ pathname: '/u/[uid]/idea/[id]', params: { uid, id } }),
   era: (uid: string, eid?: string) =>
     router.push({ pathname: '/u/[uid]/era-form', params: eid ? { uid, eid } : { uid } }),
 };

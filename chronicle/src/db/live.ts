@@ -15,6 +15,7 @@ export type Table =
   | 'character_relations'
   | 'notebook_categories'
   | 'notebook_entries'
+  | 'ideas'
   | 'settings';
 
 type Listener = (tables: ReadonlySet<Table>) => void;

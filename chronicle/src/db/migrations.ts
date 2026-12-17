@@ -125,6 +125,22 @@ const MIGRATIONS: string[] = [
   CREATE INDEX character_relations_from ON character_relations(from_id);
   CREATE INDEX character_relations_to ON character_relations(to_id);
   `,
+
+  // v3 — idea inbox
+  `
+  CREATE TABLE ideas (
+    id TEXT PRIMARY KEY NOT NULL,
+    universe_id TEXT NOT NULL REFERENCES universes(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    converted_kind TEXT,
+    converted_id TEXT,
+    converted_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ideas_universe ON ideas(universe_id, converted_at, pinned, created_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

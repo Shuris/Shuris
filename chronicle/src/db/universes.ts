@@ -117,6 +117,7 @@ export async function deleteUniverse(db: SQLiteDatabase, id: string): Promise<vo
     'character_relations',
     'notebook_categories',
     'notebook_entries',
+    'ideas',
     'settings',
   );
 }

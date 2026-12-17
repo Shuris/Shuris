@@ -75,9 +75,18 @@ anotações e relações com outros personagens. As relações aparecem nas duas
 fichas. A ficha também lista os acontecimentos da linha do tempo de que o
 personagem participa.
 
+### Caixa de ideias
+
+Captura rápida: escreva e guarde, sem formulário. Uma ideia pode ser fixada no
+topo e, quando estiver madura, transformada em acontecimento, personagem, artigo
+ou regra. O formulário abre já preenchido (primeira linha ou frase vira o título,
+o resto vira o texto). A ideia fica em **Transformadas**, com um link para o que
+ela virou, e pode ser devolvida às ideias soltas. A aba mostra um ponto quando há
+ideias soltas esperando.
+
 ## Etapas
 
 - [x] **1. Estrutura e identidade visual**: universos, navegação e linha do tempo completa
 - [x] **2. Organização**: Enciclopédia, Personagens, Sistema de RPG
-- [ ] **3. Caixa de ideias**: captura rápida e conversão em elementos do universo
+- [x] **3. Caixa de ideias**: captura rápida e conversão em elementos do universo
 - [ ] **4. Refinamento**: animações, usabilidade, backup/exportação

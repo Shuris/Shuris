@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { getIdea, markIdeaConverted } from '@/db/ideas';
 import { getEntry, saveEntry, useCategories } from '@/db/notebooks';
+import { splitIdea } from '@/features/ideas/split';
 import type { IconName } from '@/features/timeline/categories';
 import { useCurrentUniverse } from '@/features/universes/context';
 import { showError } from '@/ui/dialogs';
@@ -17,7 +19,7 @@ import { colors, fonts, space } from '@/ui/theme';
 import { isNotebookKind, NOTEBOOKS } from './config';
 
 export function EntryFormScreen() {
-  const params = useLocalSearchParams<{ kind: string; id?: string; cid?: string }>();
+  const params = useLocalSearchParams<{ kind: string; id?: string; cid?: string; idea?: string }>();
   const kind = isNotebookKind(params.kind) ? params.kind : 'codex';
   const cfg = NOTEBOOKS[kind];
   const { id: uid } = useCurrentUniverse();
@@ -45,6 +47,18 @@ export function EntryFormScreen() {
       .catch(showError);
   }, [db, params.id]);
 
+  useEffect(() => {
+    if (params.id || !params.idea) return;
+    getIdea(db, params.idea)
+      .then((idea) => {
+        if (!idea) return;
+        const { title: t, body: b } = splitIdea(idea.text);
+        setTitle(t);
+        setBody(b ?? '');
+      })
+      .catch(showError);
+  }, [db, params.id, params.idea]);
+
   async function save() {
     if (!title.trim()) {
       setError('Dê um título.');
@@ -52,7 +66,8 @@ export function EntryFormScreen() {
     }
     setSaving(true);
     try {
-      await saveEntry(db, uid, kind, { title, body, categoryId }, params.id);
+      const savedId = await saveEntry(db, uid, kind, { title, body, categoryId }, params.id);
+      if (!params.id && params.idea) await markIdeaConverted(db, params.idea, kind, savedId);
       router.back();
     } catch (e) {
       setSaving(false);

@@ -7,6 +7,7 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getCharacter, getOwnRelations, randomTone, saveCharacter, useCharacterRefs, type RelationInput } from '@/db/characters';
+import { getIdea, markIdeaConverted } from '@/db/ideas';
 import { useCurrentUniverse } from '@/features/universes/context';
 import { deleteStoredImages, pickAndStoreImage } from '@/lib/images';
 import { IconButton } from '@/ui/Button';
@@ -19,7 +20,7 @@ import { Tile } from '@/ui/Tile';
 import { colors, fonts, radius, space, toneKeys, type Tone } from '@/ui/theme';
 
 export function CharacterFormScreen() {
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; idea?: string }>();
   const { id: uid } = useCurrentUniverse();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
@@ -70,6 +71,16 @@ export function CharacterFormScreen() {
       .catch(showError);
   }, [db, params.id]);
 
+  // From an idea: the text becomes the story; the name is left for the user.
+  useEffect(() => {
+    if (params.id || !params.idea) return;
+    getIdea(db, params.idea)
+      .then((idea) => {
+        if (idea) setStory(idea.text);
+      })
+      .catch(showError);
+  }, [db, params.id, params.idea]);
+
   async function pickPortrait() {
     try {
       const uri = await pickAndStoreImage({ square: true });
@@ -89,12 +100,13 @@ export function CharacterFormScreen() {
     }
     setSaving(true);
     try {
-      await saveCharacter(
+      const savedId = await saveCharacter(
         db,
         uid,
         { name, tone, portraitUri: portrait, age, origin, story, personality, goals, notes, relations },
         params.id,
       );
+      if (!params.id && params.idea) await markIdeaConverted(db, params.idea, 'character', savedId);
       savedPortrait.current = portrait;
       router.back();
     } catch (e) {

@@ -8,7 +8,9 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { quickCreateCharacter, useCharacterRefs } from '@/db/characters';
+import { getIdea, markIdeaConverted } from '@/db/ideas';
 import { createEvent, getEvent, updateEvent, type EventInput } from '@/db/timeline';
+import { splitIdea } from '@/features/ideas/split';
 import { useCurrentUniverse } from '@/features/universes/context';
 import { pickAndStoreImage } from '@/lib/images';
 import { Button, IconButton } from '@/ui/Button';
@@ -43,7 +45,7 @@ interface Neighbour {
 }
 
 export function EventFormScreen() {
-  const params = useLocalSearchParams<{ eid?: string; after?: string; before?: string; year?: string }>();
+  const params = useLocalSearchParams<{ eid?: string; after?: string; before?: string; year?: string; idea?: string }>();
   const { id: uid, universe } = useCurrentUniverse();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
@@ -98,11 +100,18 @@ export function EventFormScreen() {
           e ? { id: e.id, title: e.title, ordered: { sortKey: e.sortKey, tiebreak: e.tiebreak } } : null;
         setNeighbours({ prev: n(a), next: n(b) });
       }
+      if (!params.eid && params.idea) {
+        const idea = await getIdea(db, params.idea);
+        if (!alive || !idea) return;
+        const { title: t, body } = splitIdea(idea.text);
+        setTitle(t);
+        setSummary(body ?? '');
+      }
     })().catch(showError);
     return () => {
       alive = false;
     };
-  }, [db, params.eid, params.after, params.before]);
+  }, [db, params.eid, params.after, params.before, params.idea]);
 
   const calendar = universe?.calendar?.trim() || null;
   const insertContext = useMemo(() => {
@@ -110,8 +119,9 @@ export function EventFormScreen() {
     if (prev && next) return `Entre “${prev.title}” e “${next.title}”`;
     if (prev) return `Depois de “${prev.title}”`;
     if (next) return `Antes de “${next.title}”`;
+    if (params.idea) return 'A partir de uma ideia. Sem data, vai para a gaveta “Sem data”.';
     return null;
-  }, [neighbours]);
+  }, [neighbours, params.idea]);
 
   const selectedCharacters = (allCharacters ?? []).filter((c) => characterIds.includes(c.id));
   const otherCharacters = (allCharacters ?? []).filter((c) => !characterIds.includes(c.id));
@@ -174,7 +184,8 @@ export function EventFormScreen() {
         const placement = inserting
           ? positionBetween(neighbours.prev?.ordered ?? null, neighbours.next?.ordered ?? null)
           : null;
-        await createEvent(db, uid, input, placement);
+        const newId = await createEvent(db, uid, input, placement);
+        if (params.idea) await markIdeaConverted(db, params.idea, 'event', newId);
       }
       router.back();
     } catch (e) {

@@ -31,6 +31,7 @@ export default function UniverseLayout() {
         <Stack.Screen name="entry/[id]" />
         <Stack.Screen name="entry-form" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="character/[id]" />
+        <Stack.Screen name="idea/[id]" />
         <Stack.Screen name="character-form" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen
           name="category-form"
