@@ -17,6 +17,7 @@ import { SearchField } from '@/ui/SearchField';
 import { Label, T } from '@/ui/Text';
 import { Tile } from '@/ui/Tile';
 import { colors, fonts, space } from '@/ui/theme';
+import { useEntering } from '@/ui/motion';
 
 export function characterMeta(c: { age: string | null; origin: string | null }) {
   return [c.age ? (/^\d+$/.test(c.age) ? `${c.age} anos` : c.age) : null, c.origin].filter(Boolean).join(' · ') || null;
@@ -30,6 +31,7 @@ export function CharactersScreen() {
   const list = data ?? [];
   const searching = search.trim().length > 0;
   const empty = data && list.length === 0 && !searching;
+  const enter = useEntering(FadeInDown.duration(320));
 
   return (
     <View style={styles.screen}>
@@ -60,7 +62,7 @@ export function CharactersScreen() {
               Ninguém encontrado para “{search.trim()}”.
             </T>
           ) : (
-            <Animated.View entering={FadeInDown.duration(320)}>
+            <Animated.View entering={enter}>
               <ListCard>
                 {list.map((c, i, arr) => (
                   <CharacterRow key={c.id} c={c} last={i === arr.length - 1} onPress={() => go.character(uid, c.id)} />

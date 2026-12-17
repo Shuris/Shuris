@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import type { IconName } from '@/features/timeline/categories';
+import { useEntering } from './motion';
 import { T } from './Text';
 import { Tile } from './Tile';
 import { colors, space, type Tone } from './theme';
@@ -20,8 +21,9 @@ export function EmptyState({
   message?: string;
   action?: ReactNode;
 }) {
+  const enter = useEntering(FadeInDown.duration(420));
   return (
-    <Animated.View entering={FadeInDown.duration(420)} style={styles.wrap}>
+    <Animated.View entering={enter} style={styles.wrap}>
       <Tile tone={tone} icon={icon} size={84} style={styles.tile} />
       <T variant="title" align="center" style={{ fontSize: 24, lineHeight: 30 }}>
         {title}

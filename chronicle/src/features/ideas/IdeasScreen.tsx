@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { FlatList, Platform, StyleSheet, TextInput, View } from 'react-native';
@@ -25,6 +26,7 @@ export function IdeasScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<IdeaFilter>('open');
+  const focused = useIsFocused();
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [menuFor, setMenuFor] = useState<Idea | null>(null);
@@ -135,7 +137,7 @@ export function IdeasScreen() {
         showsVerticalScrollIndicator={false}
         renderItem={({ item, index }) => (
           <Animated.View
-            entering={FadeInDown.duration(260).delay(Math.min(index, 6) * 30)}
+            entering={focused ? FadeInDown.duration(260).delay(Math.min(index, 6) * 30) : undefined}
             layout={LinearTransition.springify().damping(20)}
           >
             <IdeaCard idea={item} uid={uid} onLongPress={() => setMenuFor(item)} />

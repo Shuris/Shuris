@@ -17,6 +17,7 @@ import { Masthead } from '@/ui/Masthead';
 import { Tap } from '@/ui/Pressable';
 import { T } from '@/ui/Text';
 import { colors, fonts, shadowStrong, space } from '@/ui/theme';
+import { useEntering } from '@/ui/motion';
 import { formatYearShort, hasYear } from './chronology';
 import { EraStrip } from './EraStrip';
 import { buildTimelineModel, type TimelineItem } from './model';
@@ -28,6 +29,7 @@ export function TimelineScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { data, loading } = useTimeline(uid);
+  const fabEnter = useEntering(ZoomIn.springify().damping(16));
   const listRef = useRef<FlatListInstance>(null);
   const [menuFor, setMenuFor] = useState<TimelineEventListItem | null>(null);
   const [topYear, setTopYear] = useState<number | null>(null);
@@ -222,7 +224,7 @@ export function TimelineScreen() {
 
       {total > 0 ? (
         <Animated.View
-          entering={ZoomIn.springify().damping(16)}
+          entering={fabEnter}
           style={[styles.fab, { bottom: TAB_BAR_SPACE + Math.max(insets.bottom, 10) + 4 }]}
         >
           <Tap
