@@ -1,4 +1,4 @@
-"""Tratamento de cor e encode.  python post.py still in.png out.png | python post.py video saida.mp4"""
+"""Tratamento de cor e encode.  python post.py still in.png out.png | python post.py video saida.mp4 [passo: 2 = previa so com quadros impares]"""
 import sys, os, glob, subprocess, numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom
@@ -27,8 +27,8 @@ def frame(q): return (grade(load(q[1]), q[0])*65535+.5).astype('<u2').tobytes()
 if __name__ == '__main__':
     if sys.argv[1] == 'still': Image.fromarray((grade(load(sys.argv[2]))*255+.5).astype(np.uint8)).save(sys.argv[3])
     else:
-        fs = sorted(glob.glob(os.path.join(ROOT, 'out', 'frames', '[0-9]*.png'))); w, h = Image.open(fs[0]).size; print(len(fs), 'quadros')
-        ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-s', f'{w}x{h}', '-r', '24', '-i', '-', '-vf', 'scale=1080:1920:flags=lanczos', '-c:v', 'libx264', '-crf', '15', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', sys.argv[2]], stdin=subprocess.PIPE)
+        fs = sorted(glob.glob(os.path.join(ROOT, 'out', 'frames', '[0-9]*.png'))); st = int(sys.argv[3]) if len(sys.argv) > 3 else 1; fs = [f for f in fs if (int(os.path.basename(f)[:4])-1) % st == 0]; w, h = Image.open(fs[0]).size; print(len(fs), 'quadros')
+        ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-s', f'{w}x{h}', '-r', str(24/st), '-i', '-', '-vf', 'scale=1080:1920:flags=lanczos', '-c:v', 'libx264', '-crf', '15', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', sys.argv[2]], stdin=subprocess.PIPE)
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(4) as ex:
             for o in ex.map(frame, list(enumerate(fs)), chunksize=4): ff.stdin.write(o)

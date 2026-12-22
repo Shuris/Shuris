@@ -5,3 +5,5 @@ out/frames/
 out/still_*
 *.blend1
 __pycache__/
+out/prints/
+out/previa.mp4
