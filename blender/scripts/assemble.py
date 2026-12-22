@@ -11,6 +11,9 @@ from mathutils import Vector
 A = os.path.join(ROOT, 'assets'); OUT = os.path.join(ROOT, 'out')
 FAR_MARGIN = 1.05
 PATCH = (216, 448, 480, 744)   # x0, x1, y0, y1 em px a partir do topo
+HEAD_W = 192
+def head_x(f): return int(np.interp(f, [1, 60, 120, 180, 240], [156, 148, 124, 96, 84]))//2*2     # janela que segue as cabecas: cabelo precisa de mais amostras (igual em post.py)
+FAIXAS = {'sup': (0, 704, 100), 'inf': (640, 1280, 150), 'cab': (696, 852, 150)}   # y0, y1 em px de 720x1280 e escala: a de baixo ja' sai em 1080p nativo
 HAZE = (.40, .52, .62)
 
 def append(fn, names):
@@ -120,6 +123,16 @@ if __name__ == '__main__':
             p = os.path.join(D, f'{f:04d}.png')
             if os.path.exists(p): continue
             t1 = time.time(); s.frame_set(f); s.render.filepath = os.path.join(D, f'.tmp{f:04d}.png'); bpy.ops.render.render(write_still=True); os.replace(s.render.filepath, p); print('quadro', f, round(time.time()-t1, 1), flush=True)
+    elif cmd == 'faixas':   # python assemble.py faixas A B [passo amostras_sup amostras_inf] -> out/v2/{sup,inf}; ruido muda a cada quadro (post.py acumula no tempo)
+        f0, f1, st, sa, sb = (a+[1, 7, 8][len(a)-2:])[:5]; s = scene(); setup_render(s, sa, 100, 0); perf(s); r = s.render; r.image_settings.color_depth = '16'; r.use_border = r.use_crop_to_border = True; 
+        for f in range(f0, f1+1, st):
+            t1 = time.time(); ok = False
+            for nm, (y0, y1, sc) in FAIXAS.items():
+                D = os.path.join(OUT, 'v2', nm); os.makedirs(D, exist_ok=True); p = os.path.join(D, f'{f:04d}.png')
+                if os.path.exists(p): continue
+                if not ok: s.frame_set(f); ok = True
+                s.cycles.seed = f; s.cycles.samples = {'sup': sa, 'inf': sb, 'cab': 32}[nm]; x0 = head_x(f); r.border_min_x, r.border_max_x = (x0/RES[0], (x0+HEAD_W)/RES[0]) if nm == 'cab' else (0, 1); r.resolution_percentage = sc; r.border_min_y, r.border_max_y = 1-y1/RES[1], 1-y0/RES[1]
+                r.filepath = os.path.join(D, f'.tmp{f:04d}.png'); bpy.ops.render.render(write_still=True); os.replace(r.filepath, p); print('faixa', nm, f, round(time.time()-t1, 1), flush=True)
     elif cmd == 'patch':   # python assemble.py patch 1 3 5 ... -> so a regiao PATCH, em out/patch
         s = scene(); setup_render(s, 16, 100, 0); perf(s); D = os.path.join(OUT, 'patch'); os.makedirs(D, exist_ok=True); r = s.render
         r.image_settings.color_depth = '16'; s.cycles.seed = 7; r.use_border = r.use_crop_to_border = True; x0, x1, y0, y1 = PATCH

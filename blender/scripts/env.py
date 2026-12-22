@@ -169,14 +169,15 @@ def scanned_foreground(C):
     e = np.minimum(np.minimum(u-np.floor(u), 1-(u-np.floor(u)))*.95, np.minimum(v-np.floor(v), 1-(v-np.floor(v)))*.72)
     ok = ((e < .03) | (y > 5.1)) & (fbm(x, y, 81, 3, 1.3) > .40); x, y = x[ok], y[ok]
     sc = rng.uniform(.45, 1.2, len(x))*np.where(y > 5.1, 1.15, .6)
-    scatter('scan_capim', G, np.stack([x, y, np.full(len(x), -.015)], 1), rng.uniform(0, 6.3, len(x)), sc, C, wind=.10, gust=.8, speed=1.)
+    nm = sorted(o.name for o in G.objects); ig = np.random.default_rng(1).integers(0, len(nm), len(x)); ig[np.array(['grass' not in nm[i] for i in ig]) & (x > -1.25) & (x < .1)] = 0     # sem folha larga junto dos pes
+    scatter('scan_capim', G, np.stack([x, y, np.full(len(x), -.015)], 1), rng.uniform(0, 6.3, len(x)), sc, C, wind=.035, gust=2.5, vel=.9, speed=.35, idx=variants(G, 3, ig, len(x), np.random.default_rng(1), sway=.10, flutter=.16))
     P = collection('SRC_scan_plantas', hide=True); load_scans(['fern_02', 'periwinkle_plant', 'celandine_01', 'nettle_plant', 'shrub_02'], P, 1.); [setattr(o, 'name', o.name) for o in P.objects]
     names = sorted(o.name for o in P.objects); ix = lambda k: [i for i, q in enumerate(names) if k in q]
     pos, idx, sc = [], [], []
     for _ in range(95):
         xx = 1.0+2.6*rng.beta(1.5, 1); yy = 5.28-abs(rng.normal(0, .30))*np.interp(xx, [1, 2, 3], [.4, 1., 2.]); k = rng.choice(['fern', 'periwinkle', 'celandine', 'periwinkle']); pos.append((xx, yy, -.02)); idx.append(rng.choice(ix(k))); sc.append(rng.uniform(.6, 1.1)*np.interp(xx, [1, 2], [.6, 1.]))
-    for _ in range(26): pos.append((rng.uniform(-3.4, .9), 5.31-abs(rng.normal(0, .05)), -.02)); idx.append(rng.choice(ix('celandine')+ix('periwinkle_plant_06')+ix('periwinkle_plant_05'))); sc.append(rng.uniform(.4, .9))
-    scatter('scan_plantas', P, np.array(pos), rng.uniform(0, 6.3, len(pos)), sc, C, wind=.10, gust=.8, speed=1., idx=np.array(idx))
+    for _ in range(26): pos.append((rng.uniform(-3.4, .9), 5.31-abs(rng.normal(0, .05)), -.02)); idx.append(rng.choice(ix('celandine')+ix('periwinkle_plant_06')+ix('periwinkle_plant_05'))); sc.append(rng.uniform(.4, .9)*(.5 if -1.2 < pos[-1][0] < 0 else 1))
+    scatter('scan_plantas', P, np.array(pos), rng.uniform(0, 6.3, len(pos)), sc, C, wind=.02, gust=2.5, vel=.9, speed=.30, idx=variants(P, 3, idx, len(pos), np.random.default_rng(2), sway=.07, flutter=.13))
     R = collection('SRC_scan_pedras', hide=True); load_scans(['rock_moss_set_02'], R, .09)
     n = 120; x = np.concatenate([rng.normal(1.5, .75, 80), rng.uniform(-3.6, 4, 40)]); y = 5.33-np.abs(rng.normal(0, .2, n))
     scatter('scan_pedras', R, np.stack([x, y, np.full(n, -.01)], 1), rng.uniform(0, 6.3, n), rng.lognormal(-.55, .5, n), C, tilt=rng.uniform(-.6, .6, (n, 2)), wind=0)
@@ -193,7 +194,7 @@ def leaf_litter(C):
     n = 3200; x = rng.uniform(-4.2, 4.6, n); y = 5.38-np.abs(rng.normal(0, 1.25, n))
     keep = (fbm(x, y, 41, 4, 1.1)+.35*np.exp(-(5.4-y)/.35)+.10*(x > .6) > rng.uniform(.38, .72, n)) & (y > 1.5); x, y = x[keep], y[keep]; n = len(x)
     z = .012+rng.exponential(.014, n)+.02*np.exp(-(5.4-y)/.2)
-    scatter('folhas_secas', src, np.stack([x, y, z], 1), rng.uniform(0, 6.3, n), rng.uniform(.6, 1.25, n), C, tilt=rng.normal(0, .38, (n, 2)), wind=.012, speed=1.0)
+    scatter('folhas_secas', src, np.stack([x, y, z], 1), rng.uniform(0, 6.3, n), rng.uniform(.6, 1.25, n), C, tilt=rng.normal(0, .38, (n, 2)), wind=.008, gust=1.5, vel=.8, speed=.4, own=1.)
     return src
 
 def ivy(C):
@@ -218,7 +219,7 @@ def ivy(C):
     M = np.stack([np.cross(d, nrm), d, nrm], 2)
     from scipy.spatial.transform import Rotation as R
     e = R.from_matrix(M).as_euler('xyz')
-    scatter('hera', src, np.stack([x, y, z], 1), e[:, 2], rng.uniform(.5, 1.25, n)*np.interp(x, [.1, 1, 2], [.7, 1, 1.1]), C, tilt=e[:, :2], wind=.10, gust=.6, speed=.9)
+    scatter('hera', src, np.stack([x, y, z], 1), e[:, 2], rng.uniform(.5, 1.25, n)*np.interp(x, [.1, 1, 2], [.7, 1, 1.1]), C, tilt=e[:, :2], wind=.085, gust=1.6, vel=.7, speed=.55, own=1.7)
     # caules pendentes
     wood = simple('caule', (.10, .065, .035), .85); V, F = [], []; vo = 0
     for q in range(46):
@@ -280,22 +281,24 @@ def vegetation(C, dens=1.0):
           enumerate([((.055, .115, .012), (.20, .31, .04), .06), ((.09, .14, .02), (.30, .37, .06), .16), ((.05, .10, .02), (.15, .25, .04), .04)])]
     for q in range(6): grass_patch(f'capim{q}', 170, .75, (.10, .34), .013, .9, 2, q, gm[q % 3]); G.objects.link(bpy.data.objects[f'capim{q}'])
     for q in range(4): D.objects.link(grass_patch(f'alto{q}', 90, .5, (.45, 1.15), .012, .8, 4, 20+q, gm[(q+1) % 3]))
+    for q, o in enumerate([*G.objects, *D.objects]): add_leaf_wind(o, sway=.05, flutter=.12, phase=q*2.7, seed=q)
     n = int(26000*dens); x, y = field_masks(n, rng, 40, 190); pf = pond_field(x, y); ok = pf < -.03; x, y, pf = x[ok], y[ok], pf[ok]
     s = (.7+.9*fbm(x, y, 71, 4, .12))*np.interp(y, [40, 90, 190], [.9, 1.1, 1.9])
-    scatter('campo', G, np.stack([x, y, ground_z(x, y)-.02], 1), rng.uniform(0, 6.3, len(x)), s, C, wind=.14, gust=.07, speed=.65)
+    scatter('campo', G, np.stack([x, y, ground_z(x, y)-.02], 1), rng.uniform(0, 6.3, len(x)), s, C, wind=.11, gust=15., vel=3.2, speed=.40, own=.7)
     n = int(9000*dens); x, y = field_masks(n, rng, 34, 200); pf = pond_field(x, y); shore = np.exp(-((pf+.10)/.07)**2)
     ok = (pf < -.02) & ((fbm(x, y, 72, 4, .10)+.35*shore) > rng.uniform(.52, .75, n)); x, y = x[ok], y[ok]
-    scatter('campo_alto', D, np.stack([x, y, ground_z(x, y)-.03], 1), rng.uniform(0, 6.3, len(x)), rng.uniform(.6, 1.35, len(x)), C, wind=.18, gust=.07, speed=.65, seed=2)
+    scatter('campo_alto', D, np.stack([x, y, ground_z(x, y)-.03], 1), rng.uniform(0, 6.3, len(x)), rng.uniform(.6, 1.35, len(x)), C, wind=.13, gust=15., vel=3.2, speed=.38, own=.7, seed=2)
     W = collection('SRC_ervas_campo', hide=True)
     dry = leaf_material('palha', (.16, .12, .04), (.42, .33, .15), dry_amt=.2, trans=.4); fl = leaf_material('flor', (.45, .33, .03), (.75, .68, .45), dry_amt=0, trans=.3)
     for q in range(3): W.objects.link(grass_patch(f'palha{q}', 70, .45, (.5, 1.25), .014, .6, 3, 40+q, dry))
     for q in range(2): W.objects.link(weed(f'moita{q}', 170, 1.1, .16, 60+q, gm[2*q]))
     W.objects.link(weed('florida', 110, .75, .07, 66, fl))
+    for q, o in enumerate(list(W.objects)): add_leaf_wind(o, sway=.05, flutter=.12, phase=30+q*2.7, seed=30+q)
     n = int(11000*dens); x, y = field_masks(n, rng, 40, 195); pf = pond_field(x, y); ok = (pf < -.03) & (fbm(x, y, 73, 5, .16)+.2*np.exp(-((pf+.12)/.08)**2) > rng.uniform(.5, .78, n)); x, y = x[ok], y[ok]
-    scatter('campo_ervas', W, np.stack([x, y, ground_z(x, y)-.03], 1), rng.uniform(0, 6.3, len(x)), rng.uniform(.5, 1.25, len(x)), C, wind=.17, gust=.07, speed=.65, seed=5)
+    scatter('campo_ervas', W, np.stack([x, y, ground_z(x, y)-.03], 1), rng.uniform(0, 6.3, len(x)), rng.uniform(.5, 1.25, len(x)), C, wind=.12, gust=15., vel=3.2, speed=.38, own=.7, seed=5)
     # capim da encosta e das frestas do mirante
     n = int(5200*dens); y = rng.uniform(6.1, 34, n); x = rng.uniform(-1, 1, n)*(3+y*.42)
-    scatter('encosta', D, np.stack([x, y, ground_z(x, y)-.03], 1), rng.uniform(0, 6.3, n), rng.uniform(.4, .95, n), C, wind=.2, gust=.2, speed=.9, seed=3)
+    scatter('encosta', D, np.stack([x, y, ground_z(x, y)-.03], 1), rng.uniform(0, 6.3, n), rng.uniform(.4, .95, n), C, wind=.12, gust=6., vel=1.8, speed=.38, own=.7, seed=3)
     # arvores
     bark = bark_material('casca', (.045, .032, .024), (.19, .15, .115)); birch = bark_material('betula', (.05, .045, .04), (.52, .49, .43), True)
     L = [leaf_material(f'folha{i}', a, b, dry=(.30, .22, .04), dry_amt=d, trans=.42) for i, (a, b, d) in
@@ -314,13 +317,13 @@ def vegetation(C, dens=1.0):
     for px in np.arange(-40, 800, 17):
         for d, s in ((205, .72), (240, .85), (285, 1.0)): put(px+rng.uniform(-9, 9), d+rng.uniform(-14, 14), rng.integers(0, 4), s*rng.uniform(.6, 1.1)*np.interp(px, [0, 200, 300, 520, 600, 760], [1.15, 1, .72, .75, .95, 1.1]))
     for px, d, i, s in [(700, 165, 3, 1.0), (745, 150, 0, 1.0), (668, 190, 3, .95), (610, 200, 2, .8), (720, 195, 1, .95)]: put(px, d, i, s)
-    P = np.array(P); scatter('arvoredo', T, np.stack([P[:, 0], P[:, 1], ground_z(P[:, 0], P[:, 1])-.2], 1), rng.uniform(0, 6.3, len(P)), np.array(sc), C, wind=.012, idx=np.array(idx), speed=.6)
+    P = np.array(P); scatter('arvoredo', T, np.stack([P[:, 0], P[:, 1], ground_z(P[:, 0], P[:, 1])-.2], 1), rng.uniform(0, 6.3, len(P)), np.array(sc), C, wind=.010, gust=40., vel=4., speed=.25, idx=np.array(idx))
     P, sc = [], []
     for _ in range(300):
         px = rng.uniform(-40, 790); d = rng.uniform(158, 205); P.append((ref_to_world(px, 600, d)[0], d)); sc.append(rng.uniform(.7, 1.7))
     for px, d, s in [(-10, 118, 1.3), (18, 122, 1.5), (50, 128, 1.2), (330, 92, .5), (640, 135, .9), (700, 128, 1.3), (735, 120, 1.4), (515, 150, .8)]: P.append((ref_to_world(px, 600, d)[0], d)); sc.append(s)
     P = np.array(P); ok = pond_field(P[:, 0], P[:, 1]) < -.05; P = P[ok]; sc = np.array(sc)[ok]
-    scatter('arbustos', S, np.stack([P[:, 0], P[:, 1], ground_z(P[:, 0], P[:, 1])-.1], 1), rng.uniform(0, 6.3, len(P)), sc, C, wind=.03, speed=.7)
+    scatter('arbustos', S, np.stack([P[:, 0], P[:, 1], ground_z(P[:, 0], P[:, 1])-.1], 1), rng.uniform(0, 6.3, len(P)), sc, C, wind=.022, gust=20., vel=3., speed=.28)
     # betulas junto a lagoa (moldura das girafas)
     for q, (px, d, H) in enumerate([(290, 90, 11.5), (306, 91, 13), (322, 87.5, 14.6), (343, 90.5, 12)]):
         o = tree(f'betula{q}', H, (.9+.05*H, .9+.05*H, H*.31), .69, .06+.003*H, 700, .28, 2700, .15, [152, 154, 52, 53][q], [birch, L[3 if q % 2 else 1]], clumps=13, trunk_in=.55, lean=.03, straight=1.); add_tree_wind(o, .55, .07, q*1.7); C.objects.link(o)
@@ -337,7 +340,7 @@ def vegetation(C, dens=1.0):
     n = 150; x = np.concatenate([rng.uniform(1.6, 3.9, 95), rng.uniform(-3.4, 3.4, 55)]); y = np.concatenate([5.33-np.abs(rng.normal(0, .38, 95))-np.clip(rng.uniform(1.5, 3, 95)-1.6, 0, 1)*0, 5.36-np.abs(rng.normal(0, .05, 55))])
     i = np.concatenate([rng.choice([0, 1, 2, 3, 4, 5, 6, 7], 95), rng.choice([6, 7], 55)]); s = np.concatenate([rng.uniform(.4, .95, 95)*np.interp(x[:95], [.9, 1.8, 3], [.45, .8, 1.1]), rng.uniform(.25, .7, 55)])
     order = sorted(o.name for o in F.objects); remap = {o: k for k, o in enumerate(order)}; names = ['fern0', 'fern1', 'fern2', 'erva0', 'erva1', 'erva2', 'tufo0', 'tufo1']; i = np.array([remap[names[k]] for k in i])
-    scatter('ervas', F, np.stack([x, y, np.full(n, -.01)], 1), rng.uniform(0, 6.3, n), s, C, wind=.13, gust=.8, speed=.9, idx=i)
+    scatter('ervas', F, np.stack([x, y, np.full(n, -.01)], 1), rng.uniform(0, 6.3, n), s, C, wind=.03, gust=2.5, vel=.9, speed=.32, idx=variants(F, 3, i, n, np.random.default_rng(3), sway=.09, flutter=.14))
 
 def falling_leaves(C, src):
     rng = np.random.default_rng(5); obs = list(src.objects)

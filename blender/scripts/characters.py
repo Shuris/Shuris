@@ -499,6 +499,46 @@ def cut_garment(c, name, keepv, offset, sm=6, sub=1, grow=None, planes=(), body=
         me = evaluated(o); V2 = get_co(me); F2 = me_faces(me); W2 = groups_to_W(o, me, c.bones); drop(o); bpy.data.meshes.remove(me)
     else: V2, F2, W2 = P, F, W; drop(o)
     return V2, F2, W2
+def iso_remesh(V, F, W, L, it=7):
+    """remalha em triangulos de aresta ~L (divide, colapsa, gira, relaxa e reprojeta), preservando as bordas; W vem por vizinho mais proximo"""
+    T0_ = bvh(V, F); bm = bmesh.new(); vs = [bm.verts.new(v) for v in V]
+    for f in F:
+        f = tuple(dict.fromkeys(f))
+        try: bm.faces.new([vs[i] for i in f])
+        except ValueError: pass
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    for k in range(it):
+        for _ in range(3):
+            e = [e for e in bm.edges if e.calc_length() > L*4/3]
+            if not e: break
+            bmesh.ops.subdivide_edges(bm, edges=e, cuts=1); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        # colapsa arestas curtas independentes (sem compartilhar vizinhanca)
+        for _ in range(4):
+            used = set(); pick = []
+            for e in sorted((e for e in bm.edges if e.calc_length() < L*.72), key=lambda e: e.calc_length()):
+                a, b = e.verts; ring = {x for v in (a, b) for q in v.link_edges for x in q.verts}
+                if ring & used or (a.is_boundary and b.is_boundary) != e.is_boundary: continue
+                if len({q.other_vert(a) for q in a.link_edges} & {q.other_vert(b) for q in b.link_edges}) != (1 if e.is_boundary else 2): continue
+                used |= ring; pick.append((e, a.co.copy() if a.is_boundary and not b.is_boundary else b.co.copy() if b.is_boundary and not a.is_boundary else (a.co+b.co)/2))
+            if not pick: break
+            tm = {}
+            for e, co in pick: a, b = e.verts; a.co = co; b.co = co; tm[b] = a
+            bmesh.ops.weld_verts(bm, targetmap=tm)
+        bmesh.ops.beautify_fill(bm, faces=bm.faces[:], edges=[e for e in bm.edges if not e.is_boundary], method='ANGLE')
+        for _ in range(3):   # relaxa no plano tangente
+            new = {}
+            for v in bm.verts:
+                if v.is_boundary: nb = [e.other_vert(v).co for e in v.link_edges if e.is_boundary]
+                else: nb = [e.other_vert(v).co for e in v.link_edges]
+                if not nb: continue
+                d = sum(nb, Vector())/len(nb)-v.co
+                if not v.is_boundary: v.normal_update(); d -= v.normal*d.dot(v.normal)
+                new[v] = v.co+d*(.6 if not v.is_boundary else .3)
+            for v, co in new.items(): v.co = co if v.is_boundary else T0_.find_nearest(co)[0]
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bm.verts.index_update(); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    P = np.array([v.co for v in bm.verts]); F2 = [tuple(v.index for v in f.verts) for f in bm.faces]; bm.free()
+    if (vnormals(P, F2)*np.array([T0_.find_nearest(Vector(p))[1] for p in P])).sum() < 0: F2 = [f[::-1] for f in F2]
+    return P, F2, nearest_W(kdtree(V), W, P, 3)
 def hulled_body(c):
     """corpo colisor com quadril convexo (tecido real faz ponte, nao marca o corpo)"""
     V = c.B.copy(); N = vnormals(V, c.base.bodyF); zh = c.head['upperleg01.L'][2]; arms = arm_w(c,'L')+arm_w(c,'R')
@@ -553,10 +593,11 @@ def simulate(c, name, V, F, W, colliders, pin, preset, frames=62, pose_frames=26
     c.__dict__.pop('_lastq', None); sc.frame_set(1)
     if key: np.save(key, R)
     return R
-COTTON = dict(mass=.22, tension=18, shear=6, bend=.22, shrink=-.11, quality=6)
-FLANNEL = dict(mass=.28, tension=20, shear=7, bend=.32, shrink=-.10, quality=6)
-DENIM = dict(mass=.45, tension=40, shear=15, bend=1.4, shrink=-.08, quality=7)
-TWILL = dict(mass=.35, tension=30, shear=10, bend=.8, shrink=-.09, quality=7)
+CELL = dict(pants=.0085, shirt=.0085)   # aresta do molde (m): fina o bastante para a simulacao formar pregas de verdade
+COTTON = dict(mass=.22, tension=18, shear=6, bend=.22, shrink=-.07, quality=6)
+FLANNEL = dict(mass=.28, tension=20, shear=7, bend=.32, shrink=-.06, quality=6)
+DENIM = dict(mass=.45, tension=40, shear=15, bend=12., shrink=-.03, quality=6)
+TWILL = dict(mass=.35, tension=30, shear=10, bend=.8, shrink=-.05, quality=6)
 def axis_frame(c, V, a, b):
     A, B = c.head[a], c.head[b]; t = ((V-A)@(B-A))/((B-A)@(B-A)); C = A+np.clip(t, -.3, 1.6)[:,None]*(B-A); return t, C
 def make_pants(c, shoes, kind):
@@ -566,7 +607,7 @@ def make_pants(c, shoes, kind):
     planes = [((0,0,zw), (0,-.08,1), lambda g: True)]
     if kind == 'jeans': off = lambda P: .007+.008*smooth(zh+.06, zh, P[:,2])+.010*smooth(zh+.02, zh-.18, P[:,2])+.004*smooth(.5,.3,P[:,2])
     else: off = lambda P: .010+.012*smooth(zh+.05, zh, P[:,2])+.022*smooth(zh+.02, zh-.16, P[:,2])+.006*smooth(.5,.3,P[:,2])
-    r_hem, r_knee = (.080, .088) if kind == 'jeans' else (.074, .092)
+    r_hem, r_knee = (.069, .077) if kind == 'jeans' else (.060, .074)
     def grow(P):
         P = P.copy()
         for S in 'LR':
@@ -576,11 +617,11 @@ def make_pants(c, shoes, kind):
             m = smooth(-.15, .35, t); r2 = r*(1-m)+np.maximum(r*1.0, Rm)*m
             if kind != 'jeans': r2 = r*(1-m)+(Rm)*m
             fw = d[:,1]/r; q = C2+d/r[:,None]*r2[:,None]; q[:,2] = Q[:,2]
-            zb = (.032 if kind == 'jeans' else .062)+.035*np.clip(fw+.25, 0, 1.2); zt = .42; z0 = Q[:,2].min()
+            zb = (.030 if kind == 'jeans' else .034)+.035*np.clip(fw+.25, 0, 1.2); zt = .42; z0 = Q[:,2].min()
             u = np.clip((zt-Q[:,2])/(zt-z0), 0, 1); q[:,2] = np.where(Q[:,2] < zt, zt+(zb-zt)*u, Q[:,2])
             Q[low] = q[low]; P[i] = Q
         return P
-    P, F, W = cut_garment(c, 'pants', keep, off, 8, 1, grow, planes, c.Bc)
+    P, F, W = cut_garment(c, 'pants', keep, off, 8, 1, grow, planes, c.Bc); P, F, W = iso_remesh(P, F, W, CELL['pants'])
     pin = smooth(zw-.05, zw-.02, P[:,2])
     cols = [(c.Bc, c.base.bodyF, c.W)]+shoes
     R = simulate(c, c.name+'_'+kind, P, F, W, cols, pin, DENIM if kind == 'jeans' else TWILL, para=False)
@@ -603,7 +644,7 @@ def make_shirt(c, kind):
         base = .014+.007*np.clip(tt,0,1)*a
         if kind == 'work': return base+.008*hip*(1-smooth(c.zw+.06, c.zw, P[:,2]))-.010*smooth(c.zw+.06, c.zw+.0, P[:,2])*(1-a)
         return base+.034*hip+.006*a
-    P, F, W = cut_garment(c, 'shirt', keep, off, 10, 1, None, planes, c.Bc)
+    P, F, W = cut_garment(c, 'shirt', keep, off, 10, 1, None, planes, c.Bc); P, F, W = iso_remesh(P, F, W, CELL['shirt'])
     pin = np.zeros(len(P)); i = [KD(c).find(Vector(p))[1] for p in P]; nk = neck[i]
     pin = smooth(.35, .55, nk)
     if kind == 'work': pin = np.maximum(pin, smooth(c.zw+.004, c.zw-.012, P[:,2])*(arm_[i] < .4))
@@ -860,12 +901,12 @@ def nearest_W(kd, W, V, k=4):
     return O/np.maximum(O.sum(1, keepdims=True), 1e-9)
 def kdtree(V):
     k = KDTree(len(V)); [k.insert(Vector(v), i) for i, v in enumerate(V)]; k.balance(); return k
-def cavity(V, F):
+def cavity(V, F, it=2):
     E = adjacency(len(V), F); N = vnormals(V, F); L = laplace(V, E, 1, 1.); el = np.linalg.norm(V[E[:,0]]-V[E[:,1]], axis=1).mean()
-    c = ((V-L)*N).sum(1)/el*6; c = laplace(np.column_stack([c]*3), E, 2)[:,0]; return np.clip(c, -1, 1)
+    c = ((V-L)*N).sum(1)/el*6; c = laplace(np.column_stack([c]*3), E, it)[:,0]*(1+.12*(it-2)); return np.clip(c, -1, 1)
 def refine(c, P, F, W, R, seed, amp=.0012, scale=1.0):
     """subdivide o resultado da simulacao, conserva coordenadas de repouso e pesos, soma rugas finas"""
-    E = adjacency(len(R), F); b = np.unique(boundary(F)); mk = np.ones(len(R)); mk[b] = .4; R = laplace(R, E, 1, .35, mk)
+    E = adjacency(len(R), F); b = np.unique(boundary(F)); mk = np.ones(len(R)); mk[b] = .4; R = laplace(R, E, 2, .45, mk)
     o = mesh_obj('_ref', R, F, tmp_coll()); a = o.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', P.astype(np.float32).ravel()); set_groups(o, W, c.bones)
     m = o.modifiers.new('s', 'SUBSURF'); m.levels = 1; m.boundary_smooth = 'PRESERVE_CORNERS'; me = evaluated(o)
     V = get_co(me); F2 = me_faces(me); r = np.empty(len(V)*3, np.float32); me.attributes['rest'].data.foreach_get('vector', r); r = r.reshape(-1,3).astype(float); W2 = groups_to_W(o, me, c.bones); drop(o); bpy.data.meshes.remove(me)
@@ -887,7 +928,7 @@ def peel(V, F, W, r, n):
         b = np.unique(boundary(F)); b = set(b[r[b][:,2] < .35].tolist()); F = [f for f in F if not any(i in b for i in f)]
     u = np.unique(np.concatenate([np.array(f) for f in F])); m = -np.ones(len(V), int); m[u] = np.arange(len(u)); return V[u], [tuple(m[list(f)]) for f in F], W[u], r[u]
 def ridge(x): return np.abs(np.sin(x))**.65*1.35-.85      # dobra: crista larga, vale estreito
-def leg_folds(c, V, F, r, man):
+def leg_folds(c, V, F, r, man, k=1.):
     """dobras de uso: atras do joelho, sob o quadril e barra empilhada sobre o calcado"""
     zk = c.head['lowerleg01.L'][2]; zh = c.head['upperleg01.L'][2]; D = np.zeros(len(V))
     for S, sd in (('L', 1.), ('R', 2.)):
@@ -897,15 +938,15 @@ def leg_folds(c, V, F, r, man):
         d += .0040*np.exp(-((q[:,2]-zh+.135)/.055)**2)*bk*ridge((q[:,2]-.032*np.abs(u))*math.pi/.034+1.6*n1+sd)*g
         d += .0062*smooth(.30, .10, q[:,2])*ridge((q[:,2]+.016*np.sin(3*u+sd)+.010*n1)*math.pi/.036+1.2*n1+sd)*(.5+.5*n2)
         d += .0026*smooth(zk-.05, .20, q[:,2])*ridge((q[:,0]*.9*(1 if sd == 1 else -1)+q[:,2]*.55)*math.pi/.05+2.*n1)*g; D[m] = d
-    return V+vnormals(V, F)*(D*(1. if man else 1.1))[:,None]
-def shirt_folds(c, V, F, r, man):
+    return V+vnormals(V, F)*(D*k)[:,None]
+def shirt_folds(c, V, F, r, man, k=1.):
     zh = c.head['upperleg01.L'][2]; D = np.zeros(len(V)); n1 = fbm(r, 5, 2, 50); n2 = fbm(r, 8, 2, 51); al = [np.where(r[:,0]*np.sign(c.head['wrist.'+S][0]) > 0, 1, 0) for S in 'LR']; sh = abs(c.head['upperarm01.L'][0]); arm = smooth(sh-.01, sh+.04, np.abs(r[:,0]))
     for S, m in zip('LR', al):
         t = arm_t(c, r, S); a, b = c.head['upperarm01.'+S], c.head['wrist.'+S]; d = norm(b-a); e = np.cross(d, [0,1.,0]); w = (r-a)@e/.05
         D += m*arm*(.0048*np.exp(-((t-1.0)/.30)**2)*ridge((((r-a)@d)+.018*w)*math.pi/.030+1.5*n1)+.0030*smooth(.75,.15,t)*ridge((((r-a)@d)*.75+.040*w)*math.pi/.045+1.4*n1)+(0 if man else .004)*smooth(1.45,1.8,t)*ridge((((r-a)@d)+.006*w)*math.pi/.026+1.3*n1))*(.55+.45*n2)
     zw = c.zw+(.06 if man else .10); D += (1-arm)*.0042*np.exp(-((r[:,2]-zw)/(.07 if man else .10))**2)*ridge((r[:,2]*.75+.55*np.abs(r[:,0])*np.sign(r[:,1]+.001)*-1)*math.pi/.046+1.7*n1)*(.5+.5*n2)
     if not man: D += (1-arm)*.0045*smooth(zh+.10, zh-.03, r[:,2])*np.sin(np.arctan2(r[:,0], r[:,1])*11+2.*n1)
-    return V+vnormals(V, F)*D[:,None]
+    return V+vnormals(V, F)*(D*k)[:,None]
 def ordered_loops(F):
     b = boundary(F); nb = {}
     for a, d in b: nb.setdefault(a, []).append(d); nb.setdefault(d, []).append(a)
@@ -961,11 +1002,11 @@ def dress(c, who):
             if n == 'upper': shoes.append((V, F, W))
             p = Part('shoe_'+n, lbs(c, c.D, V, W), F, {'upper': 'bootleather' if man else 'sneaker', 'sole': 'bootsole' if man else 'sneakersole', 'collar': 'bootleather' if man else 'sneakertrim', 'pull': 'leather' if man else 'sneakertrim'}[n], rest=V); add(p, W)
     # calca
-    P, F, W, R = make_pants(c, shoes, 'jeans' if man else 'cargo'); PV, PF, PW, Pr = refine(c, P, F, W, R, 4 if man else 14, .0013); PV = leg_folds(c, PV, PF, Pr, man)
-    PV, PF, PW, Pr = peel(PV, PF, PW, Pr, 5 if man else 11)
+    P, F, W, R = make_pants(c, shoes, 'jeans' if man else 'cargo'); PV, PF, PW, Pr = refine(c, P, F, W, R, 4 if man else 14, .0013); PV = leg_folds(c, PV, PF, Pr, man, .12 if man else .28)
+    PV, PF, PW, Pr = peel(PV, PF, PW, Pr, 9 if man else 13)
     for p in [q for q in out if q.name in ('shoe_upper','shoe_sole')]: PV = push_out(PV, bvh(p.V, p.F), .0045, Pr[:,2] < .30)
     ptree = bvh(PV, PF); pkd = kdtree(PV)
-    pants = add(Part('pants', PV, PF, 'denim' if man else 'cargo', rest=Pr, rim=.003), PW); pants.attrs['cav'] = cavity(PV, PF); zh = c.head['upperleg01.L'][2]
+    pants = add(Part('pants', PV, PF, 'denim' if man else 'cargo', rest=Pr, rim=.003), PW); pants.attrs['cav'] = cavity(PV, PF, 9); zh = c.head['upperleg01.L'][2]
     d = .55*smooth(.32, .03, Pr[:,2]); kn = c.head['lowerleg01.L'][2]; pants.attrs['dirt'] = d
     fade = .8*np.exp(-((Pr[:,2]-kn)/.10)**2)*smooth(-.02,.06,Pr[:,1])+.8*np.exp(-((Pr[:,2]-(zh-.05))/.09)**2)*smooth(0,-.09,Pr[:,1])+.35*np.exp(-((Pr[:,2]-(zh-.25))/.14)**2); pants.attrs['wear'] = fade
     def on_pants(p, world=True): return add(p, nearest_W(pkd, PW, p.V, 4))
@@ -991,6 +1032,9 @@ def dress(c, who):
     for l in ordered_loops(PF):      # bainha dobrada
         if Pr[l][:,2].mean() < .4 and len(l) > 20:
             RG, rad, ax = ring_from(PV, l, 80, [0,0,1.], 2); V, F = sweep_ring(RG, rad, ax, [(.020,-.0005),(.0195,.0020),(.004,.0026),(-.001,.0022),(-.0015,-.0012)], .0008, 5); h_ = on_pants(Part('hem', V, F, 'denim' if man else 'cargo')); h_.attrs['dirt'] = np.full(len(V), .55); h_.attrs['wear'] = np.where((np.arange(len(V))//80 >= 2), .9, .3)
+    sm_ = [p.V for p in out if p.name in ('seam','pocket','flap','cargo','cargoflap')]
+    if sm_:
+        kd = kdtree(np.vstack(sm_)); ds = np.array([kd.find(Vector(v))[2] for v in PV]); pk = .5+.5*np.sin(Pr@np.array([260.,140.,420.])+3*fbm(Pr, 22, 2, 71)); pants.attrs['wear'] = np.clip(pants.attrs['wear']+.95*np.exp(-(ds/.007)**2)*pk, 0, 1.2); PV = PV+vnormals(PV, PF)*(.0011*np.exp(-(ds/.013)**2)*(2*pk-1))[:,None]; pants.V = PV
     # cinto
     lp = max((l for l in ordered_loops(PF) if Pr[l][:,2].mean() > .6), key=len); RG, rad, ax = ring_from(PV, lp, 96, up, 10); ax = ax if ax@up > 0 else -ax
     if man:
@@ -1009,7 +1053,7 @@ def dress(c, who):
         t0 = tr(Du, c.head['upperleg01.R']*.72+c.head['lowerleg01.R']*.28); da = norm(tr(Du, c.head['lowerleg01.R'])-t0); e1 = norm(np.cross(da, [0,1.,0])); e2 = np.cross(da, e1); an = np.linspace(0, 2*math.pi, 49)[:-1]; dd = np.array([-(e1*math.cos(a)+e2*math.sin(a)) for a in an])
         sg = np.sign(c.head['foot.R'][0]); T0_ = bvh(PV, [f for f in PF if (Pr[list(f),0]*sg).min() > .004]); Q, N = drape(T0_, t0-dd*.15, dd, .008, 5, .0); Q = np.vstack([Q, Q[:2]]); N = np.vstack([N, N[:2]]); on_pants(Part('tstrap', *ribbon(Q, .024, .003, N), 'leather'))
     # camisa
-    P, F, W, R = make_shirt(c, 'work' if man else 'over'); SV, SF, SW, Sr = refine(c, P, F, W, R, 6 if man else 16, .0015); SV = shirt_folds(c, SV, SF, Sr, man)
+    P, F, W, R = make_shirt(c, 'work' if man else 'over'); SV, SF, SW, Sr = refine(c, P, F, W, R, 6 if man else 16, .0015); SV = shirt_folds(c, SV, SF, Sr, man, .55)
     aw = SW[:, [i for i, b in enumerate(B) if b.startswith(('upperarm','lowerarm','wrist'))]].sum(1)
     if not man:   # nao deixar a barra atravessar a calca
         N = vnormals(SV, SF)
@@ -1036,7 +1080,7 @@ def dress(c, who):
         for j in np.nonzero(aw < .75)[0]:
             q, a, dst = kd.find(Vector(L[j]))
             if dst < .07: hw = w_[a]/2; L[j] += N[a]*(-.0055*smooth(hw+.006, hw-.006, dst)+.0045*np.exp(-((dst-hw-.012)/.009)**2))
-    SV = tr(Dt, L); skd = kdtree(SV); cav = cavity(SV, SF)
+    SV = tr(Dt, L); skd = kdtree(SV); cav = cavity(SV, SF, 7)
     shirt = add(Part('shirt', SV, SF, 'shirt' if man else 'plaid', rest=Sr, rim=.002), SW); shirt.attrs['cav'] = cav; shirt.wind = smooth(.25, .0, np.abs(Sr[:,2]-(zh-.035)))*(0 if man else 1)*(aw < .3)*.9+.35*(aw > .3)*(.5 if man else .8)
     if not man: shirt.uv = plaid_uv(c, Sr, SF)
     shirt.attrs['dirt'] = .25*smooth(c.zw+.15, zh, Sr[:,2])*(aw < .3)+.3*smooth(1.1,1.9,np.where(aw > .5, np.maximum(arm_t(c,Sr,'L')*(Sr[:,0] < 0), arm_t(c,Sr,'R')*(Sr[:,0] > 0)), 0)); shirt.attrs['wear'] = .5*np.exp(-((Sr[:,2]-shz-.02)/.05)**2)
@@ -1102,7 +1146,7 @@ def scalp_roots(c, who, n, rng):
     hd = c.W[:, c.ix['head']]+c.W[:, c.ix['neck03']]+c.W[:, c.ix['neck02']] > .5; V = c.B; F = [f for f in c.base.bodyF if all(hd[list(f)])]; T = np.array([t for f in F for t in ((f[0],f[1],f[2]),(f[0],f[2],f[3]))]); m, info = scalp_mask(c, who, V)
     T = T[(m[T].max(1) > .02)]; a = V[T]; ar = np.linalg.norm(np.cross(a[:,1]-a[:,0], a[:,2]-a[:,0]), axis=1); i = rng.choice(len(T), n*2, p=ar/ar.sum()); u = rng.random((n*2,2)); u = np.where(u.sum(1, keepdims=True) > 1, 1-u, u); w = np.column_stack([1-u.sum(1), u])
     P = np.einsum('ij,ijk->ik', w, V[T[i]]); N = vnormals(V, c.base.bodyF); Nn = norm2(np.einsum('ij,ijk->ik', w, N[T[i]])); k = scalp_mask(c, who, P)[0] > rng.random(len(P)); return P[k][:n], Nn[k][:n], info
-def man_hair(c, n=30000):
+def man_hair(c, n=20000):
     rng = np.random.default_rng(3); P, N, (e, top, ear, k) = scalp_roots(c, 'man', n, rng); y = (P[:,1]-ear[1])/k; z = (P[:,2]-e[2])/k
     crown = np.array([.012, ear[1]-.055*k, top-.012]); d = P-crown; d -= N*(d*N).sum(1, keepdims=True); d = norm2(d); sw = np.cross(N, d); flow = norm2(d+.45*sw*np.exp(-np.linalg.norm(P-crown, axis=1)/.03)[:,None]+np.array([.25,0,-.5])*smooth(.05,-.02,z)[:,None]+np.array([.35,.25,0])*smooth(.05,.10,z)[:,None])
     L = np.interp(z, [-.09,-.06,-.02,.03,.07,.115], [.007,.012,.021,.033,.042,.046])*(1+.35*fbm(P,18,2,2))*rng.uniform(.7,1.15,len(P)); lift = np.interp(z, [-.09,-.03,.05,.11], [.20,.24,.32,.42])
@@ -1113,7 +1157,7 @@ def man_hair(c, n=30000):
 def clump(X, nc, f, rng):
     c_ = rng.choice(len(X), nc, replace=False); kd = kdtree(X[c_,0]); g = np.array([kd.find(Vector(p))[1] for p in X[:,0]]); s = np.linspace(0,1,X.shape[1])[None,:,None]**1.3; k = f*(.6+.4*np.sin(g*1.7))[:,None,None]
     X += (X[c_[g]]-X)*s*k; return g
-def girl_hair(c, nscalp=17000, ntail=11000):
+def girl_hair(c, nscalp=12500, ntail=7600):
     """cabelo preso; devolve fios do couro (quadro A-pose) e rabo de cavalo (quadro mundo na pose final)"""
     rng = np.random.default_rng(9); P, N, (e, top, ear, k) = scalp_roots(c, 'girl', nscalp, rng); hc = np.array([0, ear[1]-.004, e[2]+.020*k]); tie = np.array([.004, ear[1]-.108*k, e[2]+.052*k])
     hd = [f for f in c.base.bodyF if all(c.W[list(f), c.ix['head']]+c.W[list(f), c.ix['neck03']] > .5)]; T = bvh(c.B, hd); m = 10; X = np.zeros((len(P), m, 3)); bump = .0030+.0065*(fbm(P*[1,.6,1], 34, 2, 4)*.5+.5); td = norm(tie-hc); tp, _ = cast(T, hc+td*.3, -td); tr_ = tp+td*.004; dr = norm2(P-hc); r0 = np.linalg.norm(P-hc, axis=1)
@@ -1165,16 +1209,17 @@ class NT:
     def bsdf(s, **kw):
         b = s.n('ShaderNodeBsdfPrincipled', {k.replace('_', ' '): v for k, v in kw.items()}); s.t.links.new(b.outputs[0], s.out.inputs[0]); return b
 DUST = (.21,.165,.115)
-def m_cloth(name, col, worn, dark, rough=.85, sheen=.25, stain=.45, fine=.12, plaid=None, weave=620., bump=.22):
+def m_cloth(name, col, worn, dark, rough=.85, sheen=.25, stain=.45, fine=.12, plaid=None, weave=620., bump=.22, edge=.42, crump=.5):
     n = NT(name); r = n.attr('rest', 'Vector'); big = n.noise(r, 5., 3); mid = n.noise(r, 19., 4, .62, .4); fib = n.noise(r, 330., 1, .6); base = col
     if plaid: base = plaid(n)
     c = n.mix(n.math('MULTIPLY', n.rng(big, .42, .72), .30), base, worn if not plaid else n.mix(.35, base, worn))
     c = n.mix(n.math('MULTIPLY', n.attr('wear'), n.rng(big, .25, .60, .35, 1.)), c, worn if not plaid else n.mix(.4, base, worn))
     c = n.mix(n.math('MULTIPLY', n.rng(mid, .54, .72), stain), c, dark)
-    cav = n.attr('cav'); c = n.mix(n.math('MULTIPLY', n.rng(cav, .06, .55), .42), c, worn if not plaid else n.mix(.5, base, worn)); c = n.mix(n.math('MULTIPLY', n.rng(cav, -.04, -.5), .55), c, dark)
+    cav = n.attr('cav'); c = n.mix(n.math('MULTIPLY', n.rng(cav, .05, .45), edge), c, worn if not plaid else n.mix(.5, base, worn)); c = n.mix(n.math('MULTIPLY', n.rng(cav, -.03, -.42), .68), c, dark)
     d = n.math('MULTIPLY', n.attr('dirt'), n.rng(n.noise(r, 34., 5, .68), .28, .62)); c = n.mix(n.math('MULTIPLY', d, 1.25, clamp=True), c, DUST)
     c = n.mix(1., c, n.n('ShaderNodeMapRange', {'Value': fib, 'From Min': .25, 'From Max': .75, 'To Min': 1-fine*2, 'To Max': 1+fine*2}, clamp=False).outputs[0], 'MULTIPLY')
-    wv = n.noise(n.n('ShaderNodeVectorMath', {0: r, 1: (1.,1.,2.6)}, operation='MULTIPLY').outputs[0], weave, 0); b = n.bump(wv, bump, .0012, n.bump(n.noise(r, 62., 3, .6), .30, .004))
+    wv = n.noise(n.n('ShaderNodeVectorMath', {0: r, 1: (1.,1.,2.6)}, operation='MULTIPLY').outputs[0], weave, 0); cr = n.n('ShaderNodeTexVoronoi', {'Vector': n.n('ShaderNodeVectorMath', {0: n.n('ShaderNodeTexNoise', {'Vector': r, 'Scale': 26., 'Detail': 2.}).outputs['Color'], 1: (.03,.03,.03), 2: r}, operation='MULTIPLY_ADD').outputs[0], 'Scale': 46., 'Smoothness': .6}, feature='SMOOTH_F1').outputs[0]     # amassado miudo do pano usado
+    b = n.bump(wv, bump, .0012, n.bump(n.noise(r, 62., 3, .6), .30, .004, n.bump(cr, crump, .006)))
     n.bsdf(Base_Color=c, Roughness=n.math('MULTIPLY_ADD', big, .12, rough-.06), Normal=b, Sheen_Weight=sheen, Sheen_Roughness=.45, Specular_IOR_Level=.25); return n.m
 def plaid_nodes(n):
     uv = n.n('ShaderNodeUVMap', uv_map='fab').outputs[0]; s = n.n('ShaderNodeSeparateXYZ', {0: uv}); out = []
@@ -1207,8 +1252,8 @@ def materials():
     M = {}
     M['shirt'] = m_cloth('CH_shirt_teal', (.030,.092,.118), (.085,.180,.205), (.014,.036,.046), stain=.35); M['shirtin'] = m_cloth('CH_shirt_inside', (.055,.125,.150), (.12,.22,.24), (.02,.05,.06), stain=.35)
     M['plaid'] = m_cloth('CH_plaid_red', (.2,.02,.02), (.30,.16,.13), (.030,.010,.009), plaid=plaid_nodes, stain=.35, sheen=.45, fine=.18)
-    M['denim'] = m_cloth('CH_denim', (.020,.026,.040), (.070,.086,.110), (.011,.011,.013), fine=.10, stain=.6, sheen=.10); M['stitch'] = m_plain('CH_stitch', (.085,.075,.065), .8)
-    M['cargo'] = m_cloth('CH_cargo_olive', (.066,.066,.036), (.150,.142,.090), (.026,.025,.014), stain=.45)
+    M['denim'] = m_cloth('CH_denim', (.022,.030,.050), (.078,.097,.128), (.012,.014,.020), fine=.12, stain=.5, sheen=.10, edge=.36, crump=.35); M['stitch'] = m_plain('CH_stitch', (.085,.075,.065), .8)
+    M['cargo'] = m_cloth('CH_cargo_olive', (.064,.064,.036), (.170,.160,.105), (.024,.023,.013), stain=.5, edge=.5)
     M['canvas'] = m_cloth('CH_canvas', (.092,.086,.055), (.205,.185,.130), (.030,.026,.016), stain=.6, fine=.10, sheen=.1, bump=.3); M['canvas2'] = m_cloth('CH_canvas_dark', (.062,.050,.032), (.165,.135,.090), (.020,.016,.010), stain=.6, fine=.10, sheen=.1, bump=.3)
     M['nylon'] = m_cloth('CH_nylon_green', (.028,.046,.032), (.075,.105,.080), (.011,.016,.012), rough=.62, stain=.45, sheen=.05); M['nylon2'] = m_cloth('CH_nylon_grey', (.044,.050,.047), (.105,.112,.105), (.015,.017,.016), rough=.62, stain=.45, sheen=.05); M['nylontrim'] = m_plain('CH_nylon_trim', (.012,.015,.012), .6)
     M['wool'] = m_cloth('CH_wool_blanket', (.135,.095,.066), (.235,.180,.130), (.045,.030,.020), rough=.95, sheen=.5, stain=.4, fine=.3, bump=.9); M['webbing'] = m_plain('CH_webbing', (.036,.037,.027), .8, .3, .3); M['strappad'] = m_cloth('CH_strap_pad', (.055,.047,.030), (.15,.13,.09), (.02,.017,.01), stain=.5)
@@ -1243,7 +1288,7 @@ def join_parts(c, name, parts, M, arm, col):
     m = o.modifiers.new('Rig', 'ARMATURE'); m.object = arm; m.use_deform_preserve_volume = True
     if any(p.rim for p in parts): s = o.modifiers.new('Borda', 'SOLIDIFY'); s.thickness = max(p.rim for p in parts); s.offset = -1; s.use_rim_only = True
     return o
-GUST = lambda f: .55+.30*math.sin(2*math.pi*f/110+.6)+.25*math.sin(2*math.pi*f/47+2.)
+GUST = lambda f: .55+.30*math.sin(2*math.pi*f/170+.6)+.25*math.sin(2*math.pi*f/83+2.)
 def wind_keys(o, V, R, w, seed):
     """onda viajante: duas shape keys em quadratura (sem/cos), chaves a cada 3 quadros"""
     N = np.zeros((len(V),3)); me = o.data; a = np.empty(len(V)*3, np.float32); me.vertex_normals.foreach_get('vector', a); N = a.reshape(-1,3); ph = V[:,2]*34+V[:,0]*21+R[:,1]*9
@@ -1252,7 +1297,7 @@ def wind_keys(o, V, R, w, seed):
         k = o.shape_key_add(name=nm); d = N*(w*.0026*fn(ph))[:,None]+np.array([.0068,-.0030,0])*(w**1.5*(1 if nm == 'VentoA' else .35)*np.where(w > 1.0, 1, .12))[:,None]; k.data.foreach_set('co', (V+d).astype(np.float32).ravel()); k.slider_min = -2; k.slider_max = 2
     kb = me.shape_keys.key_blocks
     for f in range(1, common.FRAMES+2, 3):
-        t = 2*math.pi*f/31+seed; g = GUST(f); kb['VentoA'].value = g*math.sin(t); kb['VentoB'].value = g*math.cos(t); kb['VentoA'].keyframe_insert('value', frame=f); kb['VentoB'].keyframe_insert('value', frame=f)
+        t = 2*math.pi*f/62+seed; g = GUST(f); kb['VentoA'].value = g*math.sin(t); kb['VentoB'].value = g*math.cos(t); kb['VentoA'].keyframe_insert('value', frame=f); kb['VentoB'].keyframe_insert('value', frame=f)
 def bone_parent(o, arm, bone):
     o.parent = arm; o.parent_type = 'BONE'; o.parent_bone = bone; b = arm.data.bones[bone]; o.matrix_parent_inverse = (arm.matrix_world@b.matrix_local@Matrix.Translation((0, b.length, 0))).inverted()
 def sway_nodes():
@@ -1271,7 +1316,7 @@ def add_sway(o, sway, ph, amp, seed):
     h = o.data; a = h.attributes.new('sway', 'FLOAT', 'POINT'); a.data.foreach_set('value', sway.astype(np.float32).ravel()); a = h.attributes.new('ph', 'FLOAT', 'POINT'); a.data.foreach_set('value', ph.astype(np.float32).ravel())
     g = bpy.data.node_groups.get('CH_RaboVento') or sway_nodes(); m = o.modifiers.new('Vento', 'NODES'); m.node_group = g; ids = {s.name: s.identifier for s in g.interface.items_tree if s.in_out == 'INPUT'}
     for f in range(1, common.FRAMES+2, 4):
-        gs = GUST(f); sk = {k: getattr(m.properties.inputs, ids[k]) for k in ('X','Y','Fase')}; sk['X'].value = amp*(.45*gs+.55*math.sin(2*math.pi*f/58+seed)*gs); sk['Y'].value = amp*.45*math.sin(2*math.pi*f/43+seed+1.3)*gs; sk['Fase'].value = 2*math.pi*f/26
+        gs = GUST(f); sk = {k: getattr(m.properties.inputs, ids[k]) for k in ('X','Y','Fase')}; sk['X'].value = amp*(.45*gs+.55*math.sin(2*math.pi*f/96+seed)*gs); sk['Y'].value = amp*.45*math.sin(2*math.pi*f/74+seed+1.3)*gs; sk['Fase'].value = 2*math.pi*f/52
         for k in sk: sk[k].keyframe_insert('value', frame=f)
 def linearize(o):
     for ad in (o.animation_data, getattr(getattr(o.data, 'shape_keys', None), 'animation_data', None)):
@@ -1299,9 +1344,9 @@ def build(save=OUT):
         for k, ps in g.items(): o = join_parts(c, nm+'_'+k, ps, M, arm, col); linearize(o); cnt += sum(len(f)-2 for p in ps for f in p.F)
         Dh = c.D['head']; hs = []
         if who == 'man':
-            X, r = h; o = hair_curves(nm+'_Cabelo', tr(Dh, X.reshape(-1,3)).reshape(X.shape), .00021, .00007, col, M['hairM'], r); hs = [(o, X, .0022)]
+            X, r = h; o = hair_curves(nm+'_Cabelo', tr(Dh, X.reshape(-1,3)).reshape(X.shape), .00034, .00014, col, M['hairM'], r); hs = [(o, X, .0022)]
         else:
-            X, r, fl, Y, ry, _, _ = h; o = hair_curves(nm+'_Cabelo', tr(Dh, X.reshape(-1,3)).reshape(X.shape), .00024, .00018, col, M['hairG'], r); o2 = hair_curves(nm+'_FiosSoltos', tr(Dh, fl.reshape(-1,3)).reshape(fl.shape), .00011, .00005, col, M['hairG'], np.linspace(.3,1,len(fl))); o3 = hair_curves(nm+'_RaboDeCavalo', Y, .00024, .00008, col, M['hairG'], ry); hs = [(o, X, 0), (o2, fl, .010), (o3, Y, .030)]
+            X, r, fl, Y, ry, _, _ = h; o = hair_curves(nm+'_Cabelo', tr(Dh, X.reshape(-1,3)).reshape(X.shape), .00036, .00028, col, M['hairG'], r); o2 = hair_curves(nm+'_FiosSoltos', tr(Dh, fl.reshape(-1,3)).reshape(fl.shape), .00017, .00009, col, M['hairG'], np.linspace(.3,1,len(fl))); o3 = hair_curves(nm+'_RaboDeCavalo', Y, .00038, .00016, col, M['hairG'], ry); hs = [(o, X, 0), (o2, fl, .010), (o3, Y, .030)]
         for o, X, amp in hs:
             bone_parent(o, arm, 'head')
             if amp: n, m, _ = X.shape; rr = np.random.default_rng(5); add_sway(o, np.tile(np.linspace(0,1,m)**1.6, n), np.repeat(rr.uniform(0,1.1,n), m), amp, 1.7 if who == 'girl' else .4); linearize(o)

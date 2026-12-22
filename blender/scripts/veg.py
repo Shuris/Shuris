@@ -200,9 +200,9 @@ def tree(name, H=16, crown=(5, 5, 6), crown_z=.62, trunk_r=.22, n_attr=1500, ste
     nv = len(V)
     faces = F+(LF+nv).tolist()
     sway = np.concatenate([np.clip(V[:, 2]/H, 0, 1)**2, np.clip(LV[:, 2]/H, 0, 1)**2])
-    flut = np.concatenate([np.zeros(nv), np.ones(len(LV))])
+    lv = leaf_shape(shape, leaf, leaf*spread)[0]; flut = np.concatenate([np.zeros(nv), np.tile(np.clip(lv[:, 1]/leaf, 0, 1), leaves)]); lid = np.concatenate([np.zeros(nv), np.repeat(rng.random(leaves), len(lv))])
     return mesh_obj(name, np.concatenate([V, LV]), faces, mats, np.concatenate([np.zeros((nv, 2)), LU]),
-                    attrs={'sway': sway, 'flut': flut}, mat_idx=[0]*len(F)+[1]*len(LF))
+                    attrs={'sway': sway, 'flut': flut, 'lid': lid}, mat_idx=[0]*len(F)+[1]*len(LF))
 
 # ---------- capim / ervas ----------
 def grass_patch(name, n=130, rad=.6, h=(.25, .7), w=.012, lean=.45, seg=3, seed=0, mat=None):
@@ -237,9 +237,68 @@ def weed(name, n=60, H=.8, leaf=.09, seed=0, mat=None, shape='oval'):
     V, F, U = bake_leaves(np.array(pos), np.array(dr, float), np.array(sz), leaf_shape(shape, leaf, leaf*.45), rng, .25)
     return mesh_obj(name, V, F, mat, U)
 
-# ---------- espalhamento com vento ----------
-def scatter(name, coll_src, pos, yaw, scale, coll, tilt=None, wind=.10, gust=.12, speed=.55, seed=0, idx=None):
-    """Nuvem de pontos + GN: instancia variantes de coll_src e inclina cada uma por um campo de rajadas viajante."""
+# ---------- vento ----------
+# Brisa leve. Tres camadas independentes: a rajada (onda lenta que atravessa a cena), o balanco de cada planta
+# e o movimento proprio de cada folha/lamina, preso no seu pe. Nada gira como bloco unico.
+def gn_group(name):
+    g = bpy.data.node_groups.new(name, 'GeometryNodeTree'); t = NT(g)
+    g.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry'); g.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    return g, t, t.n('NodeGroupInput'), t.n('NodeGroupOutput')
+
+def _vm(t, op, a, b): return t.n('ShaderNodeVectorMath', {0: a, (3 if op == 'SCALE' else 1): b}, operation=op).outputs[0]
+def _named(t, nm, ty='FLOAT'): return t.n('GeometryNodeInputNamedAttribute', {'Name': nm}, data_type=ty).outputs[0]
+
+def own_noise(t, rnd, tm, speed, spread=.5):
+    """Vetor -.5...5 que passeia devagar no tempo, com fase e ritmo proprios de cada elemento (rnd 0..1)."""
+    f = t.math('MULTIPLY', speed, t.math('ADD', 1-spread/2, t.math('MULTIPLY', t.math('FRACT', t.math('MULTIPLY', rnd, 91.7)), spread)))
+    v = t.n('ShaderNodeCombineXYZ', {0: t.math('MULTIPLY', rnd, 733.), 1: t.math('MULTIPLY', tm, f), 2: t.math('MULTIPLY', rnd, 317.)}).outputs[0]
+    return _vm(t, 'SUBTRACT', t.n('ShaderNodeTexNoise', {'Vector': v, 'Scale': 1., 'Detail': 1., 'Roughness': .35}).outputs['Color'], (.5, .5, .5))
+
+def gust_field(t, ps, tm, size, vel):
+    """Intensidade 0..1 da rajada: onda de ~size metros andando a vel m/s."""
+    v = _vm(t, 'SCALE', _vm(t, 'ADD', ps, t.n('ShaderNodeCombineXYZ', {0: t.math('MULTIPLY', tm, -vel), 1: t.math('MULTIPLY', tm, -vel*.35), 2: t.math('MULTIPLY', tm, vel*.12)}).outputs[0]), 1./size)
+    return t.n('ShaderNodeMapRange', {0: t.noise(v, 1., 1, .4), 1: .28, 2: .72}, interpolation_type='SMOOTHSTEP').outputs[0]
+
+def leaf_attrs(o, seed=0):
+    """Marca cada folha/lamina solta da malha: rnd (0..1), solta (alavanca em m a partir do pe da folha) e altura (alavanca da planta)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    me = o.data
+    if 'solta' in me.attributes: return
+    n = len(me.vertices); v = np.empty(n*3); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); e = np.empty(len(me.edges)*2, int); me.edges.foreach_get('vertices', e); e = e.reshape(-1, 2)
+    _, w = np.unique(np.round(v, 5), axis=0, return_inverse=True); w = w.ravel(); k = w.max()+1     # solda costuras de UV
+    nc, lab = connected_components(coo_matrix((np.ones(len(e)), (w[e[:, 0]], w[e[:, 1]])), (k, k)), False); lab = lab[w]
+    rng = np.random.default_rng(seed); H = max(v[:, 2].max(), 1e-3); ax = np.median(v[:, :2][v[:, 2] < H*.15], 0) if (v[:, 2] < H*.15).any() else np.zeros(2)
+    key = v[:, 2]+.6*np.linalg.norm(v[:, :2]-ax, axis=1); order = np.lexsort((key, lab)); first = order[np.r_[True, np.diff(lab[order]) > 0]]     # pe: ponto mais baixo e perto do eixo
+    d = np.linalg.norm(v-v[first][lab], axis=1); L = np.zeros(nc); np.maximum.at(L, lab, d); L = np.maximum(L, 1e-4)[lab]
+    for nm, a in (('rnd', rng.random(nc)[lab]), ('solta', np.minimum(L, .45)*(d/L)**1.6), ('altura', H*np.clip(v[:, 2]/H, 0, 1)**1.7)):
+        at = me.attributes.new(nm, 'FLOAT', 'POINT'); at.data.foreach_set('value', a.astype(np.float32))
+
+def add_leaf_wind(o, sway=.10, flutter=.16, speed=.42, phase=0., seed=0):
+    """Deforma a planta: caule verga devagar e cada folha oscila sozinha em volta do proprio pe."""
+    leaf_attrs(o, seed); g, t, gi, go = gn_group('GN_folhas_'+o.name); tm = t.math('ADD', t.n('GeometryNodeInputSceneTime').outputs['Seconds'], phase)
+    body = own_noise(t, (phase*.137) % 1, tm, speed*.75); leaf = own_noise(t, _named(t, 'rnd'), tm, speed*1.35, .8)
+    ps = t.n('GeometryNodeInputPosition').outputs[0]; loc = _vm(t, 'SCALE', _vm(t, 'ADD', ps, t.n('ShaderNodeCombineXYZ', {0: phase*3.1, 1: t.math('MULTIPLY', tm, .10), 2: t.math('MULTIPLY', tm, speed*.10)}).outputs[0]), 5.)
+    twist = _vm(t, 'SUBTRACT', t.n('ShaderNodeTexNoise', {'Vector': loc, 'Scale': 1., 'Detail': 1.}).outputs['Color'], (.5, .5, .5))     # ramos vizinhos nao andam juntos
+    a = _vm(t, 'SCALE', _vm(t, 'ADD', body, _vm(t, 'SCALE', twist, .7)), t.math('MULTIPLY', _named(t, 'altura'), sway*2)); b = _vm(t, 'SCALE', leaf, t.math('MULTIPLY', _named(t, 'solta'), flutter*2))
+    sp = t.n('GeometryNodeSetPosition', {'Geometry': gi.outputs[0], 'Offset': _vm(t, 'MULTIPLY', _vm(t, 'ADD', a, b), (1., 1., .45))}); t.t.links.new(sp.outputs[0], go.inputs[0])
+    o.modifiers.new('folhas', 'NODES').node_group = g
+
+def variants(coll, k, idx, n, rng, **wind):
+    """k copias de cada planta-fonte, cada uma com sua fase; devolve o indice de cada ponto ja' na ordem da colecao."""
+    src = sorted(coll.objects, key=lambda o: o.name); m = len(src); base = rng.integers(0, m, n) if idx is None else np.asarray(idx, int)
+    for i, o in enumerate(src):
+        o.name = f'{coll.name}_{i:03d}_0'
+        for q in range(k):
+            c = o if q == 0 else bpy.data.objects.new(f'{coll.name}_{i:03d}_{q}', o.data)
+            if q: coll.objects.link(c)
+            add_leaf_wind(c, phase=1.7+i*2.31+q*13.7, seed=i, **wind)
+    return base*k+rng.integers(0, k, n)
+
+# ---------- espalhamento ----------
+def scatter(name, coll_src, pos, yaw, scale, coll, tilt=None, wind=.10, gust=6., vel=1.6, speed=.40, own=.6, seed=0, idx=None):
+    """Nuvem de pontos + GN: instancia variantes de coll_src. wind = inclinacao (rad) no pico; gust/vel = tamanho (m) e velocidade (m/s) da rajada;
+    own = quanto cada instancia se move por conta propria; speed = ritmo desse movimento."""
     n = len(pos); nv = len(coll_src.objects); rng = np.random.default_rng(seed)
     me = bpy.data.meshes.new(name); me.vertices.add(n); me.vertices.foreach_set('co', np.asarray(pos, float).ravel())
     rot = np.zeros((n, 3)); rot[:, 2] = yaw
@@ -247,47 +306,29 @@ def scatter(name, coll_src, pos, yaw, scale, coll, tilt=None, wind=.10, gust=.12
     a = me.attributes.new('rot', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', rot.ravel())
     a = me.attributes.new('scl', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.asarray(scale, float))
     a = me.attributes.new('idx', 'INT', 'POINT'); a.data.foreach_set('value', (rng.integers(0, nv, n) if idx is None else idx).astype(np.int32))
+    a = me.attributes.new('rnd', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.random.default_rng(seed+977).random(n).astype(np.float32))
     o = bpy.data.objects.new(name, me); coll.objects.link(o)
-    g = bpy.data.node_groups.new('GN_'+name, 'GeometryNodeTree'); t = NT(g)
-    g.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
-    g.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
-    gi, go = t.n('NodeGroupInput'), t.n('NodeGroupOutput')
-    att = lambda nm, ty: t.n('GeometryNodeInputNamedAttribute', {'Name': nm}, data_type=ty).outputs[0]
+    g, t, gi, go = gn_group('GN_'+name)
     ci = t.n('GeometryNodeCollectionInfo', {'Collection': coll_src, 'Separate Children': True, 'Reset Children': True})
-    ps = t.n('GeometryNodeInputPosition').outputs[0]
-    tm = t.n('GeometryNodeInputSceneTime').outputs['Seconds']
-    w = t.math('MULTIPLY', tm, speed)
-    def fld(sc, sp, off):
-        v = t.n('ShaderNodeCombineXYZ', {0: t.math('MULTIPLY', w, -sp), 1: t.math('MULTIPLY', w, -sp*.4), 2: t.math('ADD', w, off)}).outputs[0]
-        v = t.n('ShaderNodeVectorMath', {0: t.n('ShaderNodeVectorMath', {0: ps, 3: sc}, operation='SCALE').outputs[0], 1: v}, operation='ADD').outputs[0]
-        return t.math('SUBTRACT', t.noise(v, 1.0, 2), .5)
-    big, sm, sm2 = fld(gust, 1.2, 0), fld(1.7, 2.2, 3.1), fld(1.7, 2.2, 9.7)
-    ty = t.math('MULTIPLY', t.math('ADD', t.math('MULTIPLY', big, 1.6), sm), wind*2)
-    tx = t.math('MULTIPLY', sm2, wind*2)
-    we = t.n('ShaderNodeCombineXYZ', {0: tx, 1: ty}).outputs[0]
-    ins = t.n('GeometryNodeInstanceOnPoints', {'Points': gi.outputs[0], 'Instance': ci.outputs[0], 'Pick Instance': True, 'Instance Index': att('idx', 'INT'),
-              'Rotation': t.n('FunctionNodeEulerToRotation', {0: att('rot', 'FLOAT_VECTOR')}).outputs[0], 'Scale': att('scl', 'FLOAT')})
-    ri = t.n('GeometryNodeRotateInstances', {'Instances': ins.outputs[0], 'Rotation': t.n('FunctionNodeEulerToRotation', {0: we}).outputs[0], 'Local Space': False, 'Pivot Point': t.n('GeometryNodeInputPosition').outputs[0]})
-    t.t.links.new(ri.outputs[0], go.inputs[0])
-    md = o.modifiers.new('scatter', 'NODES'); md.node_group = g
+    ins = t.n('GeometryNodeInstanceOnPoints', {'Points': gi.outputs[0], 'Instance': ci.outputs[0], 'Pick Instance': True, 'Instance Index': _named(t, 'idx', 'INT'),
+              'Rotation': t.n('FunctionNodeEulerToRotation', {0: _named(t, 'rot', 'FLOAT_VECTOR')}).outputs[0], 'Scale': _named(t, 'scl')})
+    last = ins.outputs[0]
+    if wind > 0:
+        ps = t.n('GeometryNodeInputPosition').outputs[0]; tm = t.n('GeometryNodeInputSceneTime').outputs['Seconds']; gu = gust_field(t, ps, tm, gust, vel)
+        lean = t.n('ShaderNodeCombineXYZ', {0: t.math('MULTIPLY', gu, wind*.12), 1: t.math('MULTIPLY', gu, wind*.75)}).outputs[0]     # verga a favor do vento e volta
+        ow = _vm(t, 'SCALE', own_noise(t, _named(t, 'rnd'), tm, speed, .8), t.math('MULTIPLY', t.math('ADD', .45, t.math('MULTIPLY', gu, .55)), wind*own*2.4))
+        ri = t.n('GeometryNodeRotateInstances', {'Instances': last, 'Rotation': t.n('FunctionNodeEulerToRotation', {0: _vm(t, 'ADD', lean, ow)}).outputs[0], 'Local Space': False, 'Pivot Point': t.n('GeometryNodeInputPosition').outputs[0]})
+        last = ri.outputs[0]
+    t.t.links.new(last, go.inputs[0]); o.modifiers.new('scatter', 'NODES').node_group = g
     return o
 
 def add_tree_wind(o, amp=.35, flutter=.05, phase=0.):
-    """Balanco da copa + tremor das folhas via Set Position."""
-    g = bpy.data.node_groups.new('GN_wind_'+o.name, 'GeometryNodeTree'); t = NT(g)
-    g.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
-    g.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
-    gi, go = t.n('NodeGroupInput'), t.n('NodeGroupOutput')
-    att = lambda nm: t.n('GeometryNodeInputNamedAttribute', {'Name': nm}, data_type='FLOAT').outputs[0]
-    ps = t.n('GeometryNodeInputPosition').outputs[0]; tm = t.math('ADD', t.n('GeometryNodeInputSceneTime').outputs['Seconds'], phase)
-    def vnoise(sc, sp, amp_):
+    """Copa balanca devagar, galhos com ritmos diferentes, e cada folha treme sozinha presa no cabo."""
+    g, t, gi, go = gn_group('GN_wind_'+o.name); ps = t.n('GeometryNodeInputPosition').outputs[0]; tm = t.math('ADD', t.n('GeometryNodeInputSceneTime').outputs['Seconds'], phase)
+    def vnoise(sc, sp):
         off = t.n('ShaderNodeCombineXYZ', {0: t.math('MULTIPLY', tm, -sp), 2: t.math('MULTIPLY', tm, sp*.6)}).outputs[0]
-        v = t.n('ShaderNodeVectorMath', {0: t.n('ShaderNodeVectorMath', {0: ps, 3: sc}, operation='SCALE').outputs[0], 1: off}, operation='ADD').outputs[0]
-        c = t.n('ShaderNodeTexNoise', {'Vector': v, 'Scale': 1.0, 'Detail': 1.0}).outputs['Color']
-        s = t.n('ShaderNodeVectorMath', {0: c, 1: (.5, .5, .5)}, operation='SUBTRACT').outputs[0]
-        return t.n('ShaderNodeVectorMath', {0: s, 3: amp_}, operation='SCALE').outputs[0]
-    a = vnoise(.18, .45, t.math('MULTIPLY', att('sway'), amp*2)); b = vnoise(1.6, 2.4, t.math('MULTIPLY', att('flut'), flutter*2))
-    of = t.n('ShaderNodeVectorMath', {0: a, 1: b}, operation='ADD').outputs[0]
-    sp = t.n('GeometryNodeSetPosition', {'Geometry': gi.outputs[0], 'Offset': of})
-    t.t.links.new(sp.outputs[0], go.inputs[0])
-    o.modifiers.new('wind', 'NODES').node_group = g
+        return _vm(t, 'SUBTRACT', t.n('ShaderNodeTexNoise', {'Vector': _vm(t, 'ADD', _vm(t, 'SCALE', ps, sc), off), 'Scale': 1., 'Detail': 1.}).outputs['Color'], (.5, .5, .5))
+    crown = _vm(t, 'SCALE', vnoise(.14, .20), t.math('MULTIPLY', _named(t, 'sway'), amp*1.4)); twig = _vm(t, 'SCALE', vnoise(1.1, .30), t.math('MULTIPLY', _named(t, 'sway'), flutter*2.4))
+    leaf = _vm(t, 'SCALE', own_noise(t, _named(t, 'lid'), tm, .75, .9), t.math('MULTIPLY', _named(t, 'flut'), flutter*1.5))
+    sp = t.n('GeometryNodeSetPosition', {'Geometry': gi.outputs[0], 'Offset': _vm(t, 'ADD', _vm(t, 'ADD', crown, twig), leaf)})
+    t.t.links.new(sp.outputs[0], go.inputs[0]); o.modifiers.new('wind', 'NODES').node_group = g
