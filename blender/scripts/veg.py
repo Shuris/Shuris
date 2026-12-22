@@ -137,7 +137,7 @@ def bake_leaves(pos, dirs, size, shape, rng, up_jit=.5):
 
 # ---------- arvore ----------
 def tree(name, H=16, crown=(5, 5, 6), crown_z=.62, trunk_r=.22, n_attr=1500, step=.35, leaves=22000, leaf=.13, seed=0,
-         mats=None, clumps=9, lean=.05, shape='oval', stems=1, spread=.55, trunk_in=-.55):
+         mats=None, clumps=9, lean=.05, shape='oval', stems=1, spread=.55, trunk_in=-.55, straight=0.):
     rng = np.random.default_rng(seed)
     crown = np.array(crown, float); cz = H*crown_z
     # atratores em aglomerados -> copa irregular, com vaos
@@ -151,7 +151,7 @@ def tree(name, H=16, crown=(5, 5, 6), crown_z=.62, trunk_r=.22, n_attr=1500, ste
         top = cz+crown[2]*trunk_in+rng.uniform(-.5, .5)
         while p[2] < top:
             P.append(p); par.append(last); last = len(P)-1
-            d = d+rng.normal(0, .035, 3); d[2] = max(d[2], .8); d /= np.linalg.norm(d); p = p+d*step
+            d = d+rng.normal(0, .035, 3); d[:2] = d[:2]*(1-.12*straight)-(p[:2]-base[:2])*.03*straight; d[2] = max(d[2], .8); d /= np.linalg.norm(d); p = p+d*step
     P = [np.array(p) for p in P]; alive = np.ones(len(A), bool)
     for it in range(140):
         T = cKDTree(np.array(P)); a = np.where(alive)[0]

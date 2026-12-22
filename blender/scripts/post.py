@@ -23,7 +23,14 @@ def grade(a, f=0):
 def load(p):
     q = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-'], capture_output=True, check=True).stdout; w, h = Image.open(p).size
     return np.frombuffer(q, '<u2').reshape(h, w, 3).astype(np.float32)/65535
-def frame(q): return (grade(load(q[1]), q[0])*65535+.5).astype('<u2').tobytes()
+PATCH = (216, 448, 480, 744)   # igual a assemble.PATCH
+def patched(p):
+    """Quadro com o remendo de out/patch aplicado (borda esfumada), se existir."""
+    a = load(p); q = os.path.join(ROOT, 'out', 'patch', os.path.basename(p))
+    if not os.path.exists(q): return a
+    x0, x1, y0, y1 = PATCH; b = load(q); h, w = b.shape[:2]; r = lambda n: np.clip(np.minimum(np.arange(n), np.arange(n)[::-1])/14, 0, 1)
+    m = (r(h)[:, None]*r(w)[None])[..., None].astype(np.float32); a = a.copy(); a[y0:y1, x0:x1] = a[y0:y1, x0:x1]*(1-m)+b*m; return a
+def frame(q): return (grade(patched(q[1]), q[0])*65535+.5).astype('<u2').tobytes()
 if __name__ == '__main__':
     if sys.argv[1] == 'still': Image.fromarray((grade(load(sys.argv[2]))*255+.5).astype(np.uint8)).save(sys.argv[3])
     else:

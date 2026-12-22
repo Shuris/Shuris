@@ -323,7 +323,7 @@ def vegetation(C, dens=1.0):
     scatter('arbustos', S, np.stack([P[:, 0], P[:, 1], ground_z(P[:, 0], P[:, 1])-.1], 1), rng.uniform(0, 6.3, len(P)), sc, C, wind=.03, speed=.7)
     # betulas junto a lagoa (moldura das girafas)
     for q, (px, d, H) in enumerate([(290, 90, 11.5), (306, 91, 13), (322, 87.5, 14.6), (343, 90.5, 12)]):
-        o = tree(f'betula{q}', H, (.9+.05*H, .9+.05*H, H*.31), .69, .06+.003*H, 700, .28, 2700, .15, 50+q, [birch, L[3 if q % 2 else 1]], clumps=13, trunk_in=.55, lean=.03); add_tree_wind(o, .55, .07, q*1.7); C.objects.link(o)
+        o = tree(f'betula{q}', H, (.9+.05*H, .9+.05*H, H*.31), .69, .06+.003*H, 700, .28, 2700, .15, [152, 154, 52, 53][q], [birch, L[3 if q % 2 else 1]], clumps=13, trunk_in=.55, lean=.03, straight=1.); add_tree_wind(o, .55, .07, q*1.7); C.objects.link(o)
         x = ref_to_world(px, 600, d)[0]; o.location = (x, d, float(ground_z(np.array([x]), np.array([d]))[0])-.1)
     # arbustos proximos: direita atras da mureta e canto esquerdo
     for q, (x, y, H, r) in enumerate([(2.75, 8.4, 2.15, .95), (3.6, 7.9, 2.5, 1.1), (2.0, 9.6, 1.65, .8), (3.9, 11., 3.1, 1.2), (-4.35, 10.6, 2.1, .8)]):

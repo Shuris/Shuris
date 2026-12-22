@@ -10,6 +10,7 @@ import sky
 from mathutils import Vector
 A = os.path.join(ROOT, 'assets'); OUT = os.path.join(ROOT, 'out')
 FAR_MARGIN = 1.05
+PATCH = (216, 448, 480, 744)   # x0, x1, y0, y1 em px a partir do topo
 HAZE = (.40, .52, .62)
 
 def append(fn, names):
@@ -119,4 +120,12 @@ if __name__ == '__main__':
             p = os.path.join(D, f'{f:04d}.png')
             if os.path.exists(p): continue
             t1 = time.time(); s.frame_set(f); s.render.filepath = os.path.join(D, f'.tmp{f:04d}.png'); bpy.ops.render.render(write_still=True); os.replace(s.render.filepath, p); print('quadro', f, round(time.time()-t1, 1), flush=True)
+    elif cmd == 'patch':   # python assemble.py patch 1 3 5 ... -> so a regiao PATCH, em out/patch
+        s = scene(); setup_render(s, 16, 100, 0); perf(s); D = os.path.join(OUT, 'patch'); os.makedirs(D, exist_ok=True); r = s.render
+        r.image_settings.color_depth = '16'; s.cycles.seed = 7; r.use_border = r.use_crop_to_border = True; x0, x1, y0, y1 = PATCH
+        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0/RES[0], x1/RES[0], 1-y1/RES[1], 1-y0/RES[1]
+        for f in a:
+            p = os.path.join(D, f'{f:04d}.png')
+            if os.path.exists(p): continue
+            t1 = time.time(); s.frame_set(f); r.filepath = os.path.join(D, f'.tmp{f:04d}.png'); bpy.ops.render.render(write_still=True); os.replace(r.filepath, p); print('remendo', f, round(time.time()-t1, 1), flush=True)
     print('total', round(time.time()-t0, 1))
