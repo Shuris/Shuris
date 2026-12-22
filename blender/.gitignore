@@ -1,0 +1,7 @@
+assets/polyhaven/
+assets/*.exr
+assets/*.blend
+out/frames/
+out/still_*
+*.blend1
+__pycache__/
