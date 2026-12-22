@@ -109,7 +109,7 @@ if __name__ == '__main__':
     cmd, a = sys.argv[1], [int(x) for x in sys.argv[2:]]; t0 = time.time()
     if cmd == 'far': far(*a)
     elif cmd == 'blend':
-        s = scene(); setup_render(s, 64); perf(s); s.frame_set(1); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'cena.blend'), compress=True)
+        s = scene(); setup_render(s, 64); perf(s); s.cycles.seed = 7; s.frame_set(1); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'cena.blend'), compress=True)
     elif cmd == 'still':
         f, sc, sa, th = (a+[60, 24, 0][len(a)-1:])[:4]; s = scene(); setup_render(s, sa, sc, th); perf(s); s.frame_set(f)
         print('montagem', time.time()-t0); s.render.filepath = os.path.join(OUT, f'still_{f:04d}.png'); bpy.ops.render.render(write_still=True)
