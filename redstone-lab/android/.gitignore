@@ -1,0 +1,7 @@
+.cache/
+.build/
+.gen/
+local.env
+*.keystore
+*.pass
+*.apk

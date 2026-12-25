@@ -1,0 +1,133 @@
+import { UNITS } from '../content/lessons.js';
+import { S, save } from '../store.js';
+import { h, icon, svg, btn, mascot, loadTex, toast } from '../ui.js';
+import { openLesson, review } from './lesson.js';
+
+const COLS = 9, ZIG = [4, 6, 4, 2];
+const THEME = { // textura base, minérios espalhados [textura, chance]
+  grass: ['dirt', []], stone: ['stone', [['coal_ore', .07], ['iron_ore', .04]]], copper: ['dripstone_block', [['copper_ore', .08], ['raw_copper_block', .02]]],
+  deepslate: ['deepslate', [['deepslate_redstone_ore', .08], ['deepslate_diamond_ore', .02]]], sculk: ['sculk', [['amethyst_block', .06], ['sculk_shrieker_top', .02]]],
+  nether: ['netherrack', [['nether_quartz_ore', .07], ['nether_gold_ore', .04], ['magma_block', .03]]], end: ['end_stone', [['obsidian', .05], ['purpur_block', .03]]],
+};
+const VEIL = { grass: .16, stone: .3, copper: .34, deepslate: .22, sculk: .1, nether: .3, end: .3 };
+export const ALL = UNITS.flatMap((u, i) => u.lessons.map((l, j) => ({ ...l, unit: i, n: j, of: u.lessons.length })));
+export const currentIndex = () => { const i = ALL.findIndex((l, n) => !S.done[l.id] && n >= S.skip); return i < 0 ? ALL.findIndex(l => !S.done[l.id]) : i; };
+export const unitDone = i => UNITS[i].lessons.every(l => S.done[l.id]);
+const open = n => S.done[ALL[n].id] || n < S.skip || n <= Math.max(0, currentIndex()) || currentIndex() < 0;
+
+const rnd = s => { let x = Math.sin(s * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+function tint(img, r, g, b) {
+  const c = h('canvas', { width: 16, height: 16 }), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, 16, 16, 0, 0, 16, 16); x.globalCompositeOperation = 'multiply'; x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, 16, 16);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(img, 0, 0, 16, 16, 0, 0, 16, 16);
+  return c;
+}
+let kit;
+async function wires() {
+  if (kit) return kit;
+  const [dot, l0, l1] = await Promise.all(['redstone_dust_dot', 'redstone_dust_line0', 'redstone_dust_line1'].map(loadTex));
+  const set = (r, g, b) => [dot, l0, l1].map(i => tint(i, r, g, b));
+  return kit = { on: set(255, 58, 24), off: set(120, 16, 10) };
+}
+// caminho de células entre dois pontos: desce, anda, desce
+function route([c1, r1], [c2, r2]) {
+  const out = [], mid = r1 + 1;
+  for (let r = r1; r <= mid; r++) out.push([c1, r]);
+  for (let c = c1; c !== c2;) { c += Math.sign(c2 - c1); out.push([c, mid]); }
+  for (let r = mid + 1; r <= r2; r++) out.push([c2, r]);
+  return out;
+}
+function plan(u, i) {
+  const top = i === 0 ? 6 : 4, spots = u.lessons.map((_, j) => [ZIG[j % 4], top + j * 3]);
+  const rows = top + u.lessons.length * 3;
+  return { spots, rows, pts: [[4, -1], ...spots, [4, rows]] };
+}
+async function paint(cv, u, i, p, reach) {
+  const g = cv.getContext('2d'), [base, ores] = THEME[u.theme];
+  const [bg, prev, grass, w] = await Promise.all([loadTex(base), i ? loadTex(THEME[UNITS[i - 1].theme][0]) : null, loadTex('grass_block_side'), wires()]);
+  const ore = await Promise.all(ores.map(async ([n, c]) => [await loadTex(n), c]));
+  const deco = i ? [] : await Promise.all(['short_grass', 'poppy', 'short_grass', 'dandelion'].map(loadTex));
+  g.imageSmoothingEnabled = false;
+  const put = (img, x, y) => img && g.drawImage(img, 0, 0, 16, 16, x * 16, y * 16, 16, 16);
+  const first = i ? 0 : 4;
+  for (let y = first; y < p.rows; y++) for (let x = 0; x < COLS; x++) {
+    const r = rnd(x + y * 31 + i * 977);
+    let img = bg;
+    if (!i && y === first) img = grass;
+    else if (i && ((y === 0 && r < .55) || (y === 1 && r < .2))) img = prev;
+    else { let acc = 0; for (const [o, c] of ore) { acc += c; if (r < acc) { img = o; break; } } }
+    put(img, x, y);
+    if (i || y > first) { g.fillStyle = `rgba(20,8,12,${VEIL[u.theme] + (rnd(r * 91) - .5) * .07})`; g.fillRect(x * 16, y * 16, 16, 16); }
+  }
+  [[0, 0], [1, 1], [7, 2], [8, 3]].forEach(([x, d]) => put(deco[d], x, first - 1));
+  // fios: cada trecho liga dois pontos; aceso até onde você chegou
+  const cells = new Map();
+  p.pts.slice(1).forEach((pt, j) => {
+    const path = route(p.pts[j], pt), lit = j <= reach;
+    path.forEach(([c, r], n) => {
+      const key = c + ',' + r, cell = cells.get(key) || { c, r, dirs: new Set(), lit: false };
+      for (const q of [path[n - 1], path[n + 1]]) if (q) cell.dirs.add(q[1] < r ? 0 : q[0] > c ? 1 : q[1] > r ? 2 : 3);
+      cell.lit ||= lit; cells.set(key, cell);
+    });
+  });
+  for (const { c, r, dirs, lit } of cells.values()) {
+    if (r < 0 || (!i && r < first)) continue;
+    const X = c * 16, Y = r * 16, [dot, l0, l1] = lit ? w.on : w.off;
+    if (lit) { const gr = g.createRadialGradient(X + 8, Y + 8, 1, X + 8, Y + 8, 14); gr.addColorStop(0, 'rgba(255,60,20,.42)'); gr.addColorStop(1, 'rgba(255,60,20,0)'); g.fillStyle = gr; g.fillRect(X - 8, Y - 8, 32, 32); }
+    const straight = (dirs.has(0) && dirs.has(2)) || (dirs.has(1) && dirs.has(3));
+    if (!straight) g.drawImage(dot, X, Y);
+    for (const d of dirs) {
+      g.save(); g.translate(X + 8, Y + 8); g.rotate(d * Math.PI / 2);
+      g.drawImage(d % 2 ? l1 : l0, 0, 0, 16, 8, -8, -8, 16, 8); g.restore();
+    }
+  }
+}
+
+export function trail() {
+  const root = h('div.trail'), cur = currentIndex();
+  let idx = 0, bubble = null;
+  const closeBubble = () => { bubble?.remove(); bubble = null; };
+  root.addEventListener('click', closeBubble);
+
+  const showBubble = (host, n, node) => {
+    const l = ALL[n], ok = open(n), was = bubble?.dataset.n === String(n);
+    closeBubble(); if (was) return;
+    const left = parseFloat(node.style.getPropertyValue('--c'));
+    bubble = h('div.bubble', { class: ok ? (S.done[l.id] ? 'gold' : '') : 'locked', 'data-n': n, style: `--c:${left};--r:${node.style.getPropertyValue('--r')}`, onclick: e => e.stopPropagation() },
+      h('b', {}, l.title), h('span', {}, ok ? `Lição ${l.n + 1} de ${l.of}` : 'Termine as anteriores ou pule'),
+      ok ? btn(S.done[l.id] ? 'Praticar' : 'Começar  +10 XP', () => openLesson(l, refresh), 'white')
+        : btn('Pular para cá', () => { S.skip = n; save(); toast(icon(l.icon), 'Liberado!'); refresh(); }, 'white'));
+    host.append(bubble);
+    requestAnimationFrame(() => bubble?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  };
+
+  UNITS.forEach((u, i) => {
+    const p = plan(u, i), start = idx;
+    // quantos trechos acesos nesta unidade
+    const last = cur < 0 ? ALL.length : cur;
+    const reach = last < start ? -1 : last >= start + u.lessons.length ? 99 : last - start;
+    const cv = h('canvas.px', { width: COLS * 16, height: p.rows * 16, 'aria-hidden': 'true' });
+    const sec = h('section.unit', { class: 'u-' + u.theme, style: `--rows:${p.rows}` }, cv);
+    paint(cv, u, i, p, reach);
+    if (i === 0) sec.prepend(h('div.sun'), h('div.cloud.c1'), h('div.cloud.c2'), h('div.cloud.c3'));
+    sec.append(h('header.banner', {}, h('div', {}, h('small', {}, `Unidade ${i + 1}`), h('h2', {}, u.name)), icon(u.icon)));
+    u.lessons.forEach((l, j) => {
+      const n = idx++, done = !!S.done[l.id], isCur = n === cur, [c, r] = p.spots[j];
+      const state = isCur ? 'cur' : done ? 'done' : open(n) ? 'open' : 'lock';
+      const node = h('button.node', { type: 'button', class: state, style: `--c:${c};--r:${r}`, 'aria-label': `${l.title}, ${{ cur: 'atual', done: 'concluída', open: 'liberada', lock: 'bloqueada' }[state]}`, onclick: e => { e.stopPropagation(); showBubble(sec, n, node); } }, icon(l.icon));
+      sec.append(node);
+      if (isCur) {
+        node.dataset.current = '';
+        sec.append(h('div.start', { style: `--c:${c};--r:${r}` }, S.lessons ? 'Continuar' : 'Começar'),
+          h('div.buddy', { style: `--c:${c > 4 ? c - 2.6 : c + 2.6};--r:${r}` }, mascot('happy')));
+      }
+    });
+    root.append(sec);
+  });
+  const all = cur < 0;
+  root.append(h('section.finish', {}, icon('nether_star', all ? '' : 'dim'), h('h2', {}, all ? 'Mestre da redstone!' : 'O fim da trilha'), h('p', {}, all ? 'Você terminou tudo. Bora revisar?' : 'Chegue até aqui para virar mestre.'),
+    all ? btn('Revisar', () => review(refresh), 'gold') : null));
+  function refresh() { root.dispatchEvent(new CustomEvent('refresh', { bubbles: true })); }
+  root.focusCurrent = () => root.querySelector('[data-current]')?.scrollIntoView({ block: 'center' });
+  return root;
+}
