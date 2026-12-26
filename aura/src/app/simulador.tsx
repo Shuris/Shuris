@@ -11,7 +11,7 @@ import { compareOptions, defaultSim, evaluatePurchase, firstViableDate, maxCashT
 import type { Card as CardT, PaymentMethod, Pricing, SimParams } from '@/domain/types';
 import { commit, newId, useApp } from '@/state/store';
 import { Icon } from '@/ui/icons';
-import { Button, buzz, Card, Chips, confirm, DateField, DecimalInput, IconBtn, Input, Item, Keypad, Money, MoneyInput, Note, NumberInput, Press, Row, Screen, Section, Select, Sheet, toast, Txt, useAction, useMask, useMoney } from '@/ui/kit';
+import { Button, buzz, Card, Chips, confirm, DateField, DecimalInput, IconBtn, Input, Item, KeyboardFit, Keypad, Money, MoneyInput, Note, NumberInput, Press, Row, Screen, Section, Select, Sheet, toast, Txt, useAction, useMask, useMoney } from '@/ui/kit';
 import { accountOptions, cardOptions, categoryOptions, STATUS_UI, Tag, usualCategory } from '@/ui/shared';
 import { C, tint } from '@/ui/theme';
 
@@ -46,7 +46,7 @@ function InputStage({ p, set, onClose, onSimulate }: { p: SimParams; set: (x: Pa
   const ready = r.total > 0 && (p.pricing !== 'installment' || !credit || p.installmentAmount > 0) && (!credit || p.downPayment < r.total);
   const cards = cardOptions(data);
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: ins.top + 10 }}>
+    <KeyboardFit style={{ backgroundColor: C.bg, paddingTop: ins.top + 10 }}>
       <Row style={{ paddingHorizontal: 20, justifyContent: 'space-between' }}><IconBtn icon="x" label="Fechar" testID="fechar" onPress={onClose} /><Txt v="h2" accessibilityRole="header">Posso comprar?</Txt><View style={{ width: 44 }} /></Row>
       <ScrollView testID="sim-form" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20, flexGrow: 1 }}>
         <Press label={`Valor ${formatBRL(p.amount)}. Toque para digitar`} testID="valor" onPress={() => setMore(false)} style={{ alignItems: 'center', paddingVertical: more ? 2 : 14 }}><Txt v="sm" color={C.muted}>{credit && p.pricing === 'installment' ? 'Preço à vista (opcional)' : 'Preço da compra'}</Txt><Money force v="hero" fit c={p.amount} color={p.amount ? C.text : C.faint} testID="valor-texto" /></Press>
@@ -83,7 +83,7 @@ function InputStage({ p, set, onClose, onSimulate }: { p: SimParams; set: (x: Pa
         {!more && <Keypad value={p.amount} onChange={(amount) => set({ amount, cashDiscount: Math.min(p.cashDiscount, amount) })} />}
         <Button testID="simular" title="Simular" kind="glow" disabled={!ready} onPress={onSimulate} />
       </View>
-    </View>
+    </KeyboardFit>
   );
 }
 

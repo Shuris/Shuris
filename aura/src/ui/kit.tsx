@@ -116,12 +116,14 @@ export function Note({ icon = 'info', tone = C.muted, children, action, onAction
 }
 
 /* ---------- telas ---------- */
+/** O app desenha até a borda da tela, então o Android não encolhe a janela sozinho: o conteúdo sobe aqui. */
+export const KeyboardFit = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <KeyboardAvoidingView behavior="padding" style={[{ flex: 1 }, style]}>{children}</KeyboardAvoidingView>;
 export function Screen({ title, children, right, footer, back = true, onBack, testID, scrollRef }: { title?: string; children: React.ReactNode; right?: React.ReactNode; footer?: React.ReactNode; back?: boolean; onBack?: () => void; testID?: string; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>> }) {
   const ins = useSafeAreaInsets();
   const nav = useRouter();
   const calm = useCalm();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardFit style={{ backgroundColor: C.bg }}>
       <Row style={{ paddingTop: ins.top + 10, paddingHorizontal: 20, paddingBottom: 10, justifyContent: 'space-between' }}>
         {back ? <IconBtn icon="arrow-left" label="Voltar" testID="voltar" onPress={onBack ?? (() => (nav.canGoBack() ? nav.back() : nav.replace('/')))} /> : null}
         <Txt v={back ? 'h2' : 'h1'} accessibilityRole="header" style={{ flex: 1 }} center={back} lines={back ? 2 : 1} fit={!back}>{title ?? ''}</Txt>
@@ -131,7 +133,7 @@ export function Screen({ title, children, right, footer, back = true, onBack, te
         <Animated.View entering={calm ? undefined : FadeInDown.duration(260)} style={{ gap: 26 }}>{children}</Animated.View>
       </ScrollView>
       {footer && <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: ins.bottom + 14, gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.bg }}>{footer}</View>}
-    </KeyboardAvoidingView>
+    </KeyboardFit>
   );
 }
 /** Painel inferior usado por seletores e confirmações. */
@@ -140,14 +142,14 @@ export function Sheet({ open, onClose, title, children, testID }: { open: boolea
   const calm = useCalm();
   return (
     <Modal visible={open} transparent animationType={calm ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <KeyboardFit style={{ justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Fechar painel" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: '#000000A6' }]} />
         <View testID={testID} accessibilityViewIsModal style={{ backgroundColor: C.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '86%', paddingBottom: ins.bottom + 16 }}>
           <View style={st.grip} />
           {title && <Txt v="h2" accessibilityRole="header" style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{title}</Txt>}
           <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8, gap: 10 }}>{children}</ScrollView>
         </View>
-      </View>
+      </KeyboardFit>
     </Modal>
   );
 }

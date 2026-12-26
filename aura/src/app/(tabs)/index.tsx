@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -23,6 +23,7 @@ export default function Home() {
   const nav = useRouter();
   const ins = useSafeAreaInsets();
   const calm = useCalm();
+  const focused = useIsFocused();
   const money = useMoney();
   const [month, setMonth] = useState(monthOf(today));
   const [open, setOpen] = useState(false);
@@ -57,7 +58,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView testID="inicio" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-        <Glow calm={calm} />
+        <Glow calm={calm || !focused} />
         <Animated.View entering={calm ? undefined : FadeInDown.duration(320)} style={{ paddingHorizontal: 20, paddingTop: ins.top + 14, gap: 26 }}>
           <Row gap={10}>
             <Press label="Perfil e ajustes" testID="perfil" onPress={() => nav.push('/ajustes')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF24', alignItems: 'center', justifyContent: 'center' }}>{s.name ? <Txt v="h2">{s.name.trim()[0].toUpperCase()}</Txt> : <Icon name="user" />}</Press>

@@ -14,7 +14,7 @@ import type { Account, Card as CardT, Goal, Recurrence } from '@/domain/types';
 import { commit, enterDemo, newId, useApp } from '@/state/store';
 import { DistributionEditor, draftLines, type Draft } from '@/ui/DistributionEditor';
 import { Glow } from '@/ui/gradient';
-import { Button, Card, IconBtn, Input, Item, MoneyInput, NumberInput, Row, Select, Toggle, Txt, useAction, useCalm } from '@/ui/kit';
+import { Button, Card, IconBtn, Input, Item, KeyboardFit, MoneyInput, NumberInput, Row, Select, Toggle, Txt, useAction, useCalm } from '@/ui/kit';
 import { C } from '@/ui/theme';
 
 const STEPS = ['inicio', 'nome', 'renda', 'outras', 'contas', 'cartoes', 'fixas', 'metas', 'plano'] as const;
@@ -73,7 +73,7 @@ export default function Welcome() {
   const list = (rows: { id: string; t: string; s?: string; c: number }[], del: (id: string) => void) => rows.length > 0 && <Card style={{ paddingVertical: 8 }}>{rows.map((x) => <Row key={x.id}><View style={{ flex: 1 }}><Item title={x.t} sub={x.s} right={formatBRL(x.c)} /></View><IconBtn bg="transparent" color={C.muted} icon="trash" label={`Remover ${x.t}`} onPress={() => del(x.id)} /></Row>)}</Card>;
   const filled = { inicio: true, nome: !!name.trim(), renda: !!(salary || payday), outras: incomes.length > 0 || canAdd, contas: accounts.length > 0 || canAdd, cartoes: cards.length > 0 || canAdd, fixas: bills.length > 0 || canAdd, metas: goals.length > 0 || canAdd, plano: true }[step];
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardFit style={{ backgroundColor: C.bg }}>
       <Glow calm={calm} height={step === 'inicio' ? 560 : 300} />
       <Row style={{ paddingTop: ins.top + 12, paddingHorizontal: 20, minHeight: 60 }}>
         {i > 0 && <IconBtn bg="#FFFFFF1F" icon="arrow-left" label="Voltar" onPress={() => { clear(); setI(i - 1); }} />}
@@ -108,6 +108,6 @@ export default function Welcome() {
         <Button testID="bv-continuar" kind={step === 'inicio' ? 'glow' : 'primary'} busy={busy} disabled={typing && !canAdd && ['outras', 'contas', 'cartoes', 'fixas', 'metas'].includes(step) || (step === 'plano' && r.excess > 0)} title={step === 'inicio' ? 'Começar' : i === STEPS.length - 1 ? 'Concluir' : filled ? 'Continuar' : 'Pular'} onPress={next} />
         {step === 'inicio' && <Button testID="bv-demo" kind="ghost" title="Ver demonstração" busy={busy} onPress={() => run(async () => { await enterDemo(); nav.replace('/'); })} />}
       </View>
-    </View>
+    </KeyboardFit>
   );
 }

@@ -12,7 +12,7 @@ import { nominalDates } from '@/domain/recurrence';
 import { FREQ_LABEL, type Frequency, type PaymentMethod, type TxType } from '@/domain/types';
 import { commit, newId, useApp } from '@/state/store';
 import { Icon } from '@/ui/icons';
-import { Button, Chips, choose, DateField, IconBtn, Input, Keypad, Money, Note, NumberInput, Press, Row, Select, Txt, useAction } from '@/ui/kit';
+import { Button, Chips, choose, DateField, IconBtn, Input, KeyboardFit, Keypad, Money, Note, NumberInput, Press, Row, Select, Txt, useAction } from '@/ui/kit';
 import { accountOptions, cardOptions, categoryOptions, recentCategories } from '@/ui/shared';
 import { C } from '@/ui/theme';
 
@@ -113,7 +113,7 @@ export default function Launch() {
   };
   const amountLabel = type === 'asset_update' && !editing ? 'Saldo atual do ativo' : type === 'adjustment' && !editing ? 'Saldo real da conta' : 'Valor';
   return (
-    <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+    <KeyboardFit style={{ justifyContent: 'flex-end' }}>
       <Pressable accessibilityLabel="Fechar" onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: '#000000A6' }]} />
       <View testID="painel" accessibilityViewIsModal style={{ backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '94%', borderTopWidth: 1, borderColor: C.line, paddingBottom: ins.bottom + 14 }}>
         <Row style={{ justifyContent: 'space-between', padding: 16 }}><IconBtn icon="x" label="Fechar" testID="fechar-painel" onPress={close} /><Txt v="h2" accessibilityRole="header">{editing ? 'Editar' : 'Novo lançamento'}</Txt><View style={{ width: 44 }} /></Row>
@@ -153,6 +153,6 @@ export default function Launch() {
           <Button testID="salvar-lancamento" title={type === 'income' ? 'Continuar' : problem && amount ? problem : 'Salvar'} disabled={!!problem} busy={busy} onPress={save} />
         </View>
       </View>
-    </View>
+    </KeyboardFit>
   );
 }
