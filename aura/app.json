@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Aura",
+    "slug": "aura",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "aura",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090B",
+    "platforms": ["android", "web"],
+    "android": {
+      "package": "com.shuris.aura",
+      "versionCode": 1,
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": { "foregroundImage": "./assets/icon-foreground.png", "monochromeImage": "./assets/icon-monochrome.png", "backgroundColor": "#09090B" },
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.RECORD_AUDIO"]
+    },
+    "web": { "output": "single", "bundler": "metro" },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-font",
+      "expo-status-bar",
+      ["expo-splash-screen", { "backgroundColor": "#09090B", "image": "./assets/splash.png", "imageWidth": 140 }],
+      ["expo-local-authentication", { "faceIDPermission": false }],
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      ["expo-notifications", { "icon": "./assets/icon-monochrome.png", "color": "#D946EF" }]
+    ]
+  }
+}

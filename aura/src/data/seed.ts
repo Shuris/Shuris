@@ -52,7 +52,7 @@ export function demoData(today: ISODate, newId: NewId): Data {
   Object.assign(d.settings, { name: 'Lia', onboardingDone: true, expectedSalary: 200000, payday, salaryStartRef: refs[0], defaultAccountId: 'acc-1', monthlyInvestTarget: 40000 });
   d.accounts = [
     { id: 'acc-1', name: 'Conta principal', institution: 'Banco Azul', type: 'checking', color: '#4F8CFF', initialBalance: 42000, openingDate: open, dailyUse: true, archived: false, sort: 0 },
-    { id: 'acc-2', name: 'Carteira', institution: '', type: 'cash', color: '#34D399', initialBalance: 6000, openingDate: open, dailyUse: true, archived: false, sort: 1 },
+    { id: 'acc-2', name: 'Carteira', institution: '', type: 'cash', color: '#34D399', initialBalance: 16000, openingDate: open, dailyUse: true, archived: false, sort: 1 },
   ];
   const card: Card = { id: 'card-1', name: 'Roxo', institution: 'Banco Roxo', color: '#A78BFA', limitTotal: 250000, closingDay: 28, dueDay: 6, payAccountId: 'acc-1', closingDayGoesNext: true, archived: false, sort: 0 };
   d.cards = [card, { ...card, id: 'card-2', name: 'Laranja', institution: 'Banco Laranja', color: '#FB923C', limitTotal: 90000, closingDay: 15, dueDay: 25, sort: 1 }];
