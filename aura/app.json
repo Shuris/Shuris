@@ -20,6 +20,7 @@
     "web": { "output": "single", "bundler": "metro" },
     "plugins": [
       "./plugins/offline",
+      "./plugins/dark",
       "expo-router",
       "expo-sqlite",
       "expo-font",
