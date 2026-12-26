@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+*.tsbuildinfo
+.DS_Store
+.env*.local
+*.jks
+*.keystore
+!debug.keystore
+# pasta nativa gerada por "expo prebuild"
+/android
+/ios
