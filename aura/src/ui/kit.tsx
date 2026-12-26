@@ -124,7 +124,7 @@ export function Screen({ title, children, right, footer, back = true, onBack, te
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: C.bg }}>
       <Row style={{ paddingTop: ins.top + 10, paddingHorizontal: 20, paddingBottom: 10, justifyContent: 'space-between' }}>
         {back ? <IconBtn icon="arrow-left" label="Voltar" testID="voltar" onPress={onBack ?? (() => (nav.canGoBack() ? nav.back() : nav.replace('/')))} /> : null}
-        <Txt v={back ? 'h2' : 'h1'} accessibilityRole="header" style={{ flex: 1 }} center={back} lines={back ? 2 : 1}>{title ?? ''}</Txt>
+        <Txt v={back ? 'h2' : 'h1'} accessibilityRole="header" style={{ flex: 1 }} center={back} lines={back ? 2 : 1} fit={!back}>{title ?? ''}</Txt>
         {right ?? (back ? <View style={{ width: 44 }} /> : null)}
       </Row>
       <ScrollView ref={scrollRef} testID={testID} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: footer ? 24 : ins.bottom + (back ? 40 : 130) }} showsVerticalScrollIndicator={false}>
@@ -290,13 +290,13 @@ export function IconPicker({ value, color, onChange }: { value: string; color: s
 }
 /** Teclado numérico próprio: aparece pronto, sem esperar o teclado do sistema. */
 export function Keypad({ value, onChange }: { value: Cents; onChange: (c: Cents) => void }) {
-  const tall = useWindowDimensions().height > 780;
+  const h = useWindowDimensions().height;
   const press = (k: string) => onChange(k === 'back' ? Math.floor(value / 10) : Math.min(99999999999, k === '00' ? value * 100 : value * 10 + Number(k)));
   return (
     <View style={{ gap: 6 }}>
       {[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['00', '0', 'back']].map((r) => (
         <Row key={r[0]} gap={6}>{r.map((k) => (
-          <Press key={k} testID={`tecla-${k}`} label={k === 'back' ? 'Apagar' : k} onLongPress={k === 'back' ? () => onChange(0) : undefined} onPress={() => press(k)} style={{ flex: 1, height: tall ? 58 : 48, borderRadius: 16, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' }}>
+          <Press key={k} testID={`tecla-${k}`} label={k === 'back' ? 'Apagar' : k} onLongPress={k === 'back' ? () => onChange(0) : undefined} onPress={() => press(k)} style={{ flex: 1, height: h > 780 ? 58 : h > 620 ? 48 : 42, borderRadius: 16, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' }}>
             {k === 'back' ? <Icon name="backspace" size={24} /> : <Txt v="h1" style={{ fontFamily: F.medium, fontSize: 24 }}>{k}</Txt>}
           </Press>))}</Row>
       ))}

@@ -35,7 +35,10 @@ export default function Launch() {
   const [method, setMethod] = useState<PaymentMethod>(src?.method ?? 'pix');
   const [categoryId, setCategory] = useState<string | null>(src?.categoryId ?? q.categoria ?? null);
   const [accountId, setAccount] = useState<string | null>(src?.accountId ?? q.conta ?? data.settings.defaultAccountId ?? accountOptions(data)[0]?.id ?? null);
-  const [toAccountId, setTo] = useState<string | null>(src?.toAccountId ?? null);
+  const [toChosen, setTo] = useState<string | null>(src?.toAccountId ?? null);
+  // Com só duas contas, o destino é óbvio.
+  const others = accountOptions(data).filter((a) => a.id !== accountId);
+  const toAccountId = toChosen && toChosen !== accountId ? toChosen : others.length === 1 ? others[0].id : null;
   const [cardId, setCard] = useState<string | null>(src?.cardId ?? cardOptions(data)[0]?.id ?? null);
   const [target, setTarget] = useState<string | null>(src?.assetId ?? q.ativo ?? q.meta ?? null);
   const [envelopeId, setEnvelope] = useState<string | null>(src?.envelopeId ?? null);
