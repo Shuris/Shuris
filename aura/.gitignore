@@ -11,3 +11,4 @@ expo-env.d.ts
 # pasta nativa gerada por "expo prebuild"
 /android
 /ios
+modules/*/android/build/
