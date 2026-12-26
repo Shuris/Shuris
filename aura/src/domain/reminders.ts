@@ -11,8 +11,9 @@ export function plannedReminders(data: Data, today: ISODate): Reminder[] {
   if (!r.enabled) return [];
   const out: Reminder[] = [];
   const add = (due: ISODate, title: string, body: string) => {
-    const date = addDays(due, -r.daysBefore);
-    if (date >= today) out.push({ date, hour: r.hour, title, body });
+    // Se a antecedência já passou, avisa no próprio vencimento.
+    const early = addDays(due, -r.daysBefore);
+    out.push({ date: early >= today ? early : due, hour: r.hour, title, body });
   };
   const value = (c: number) => (data.settings.hideValues ? '' : ` ${formatBRL(c)}`);
   for (const o of pendingObligations(data, today, addDays(today, 60))) {

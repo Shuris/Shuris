@@ -1,0 +1,9 @@
+expo.modules.aurasave.aura-save-pngs-0 /home/user/Shuris/aura/modules/aura-save/android/build/generated/res/pngs/release
+expo.modules.aurasave.aura-save-updated_navigation_xml-1 /home/user/Shuris/aura/modules/aura-save/android/build/generated/updated_navigation_xml/release
+expo.modules.aurasave.aura-save-mergeReleaseResources-2 /home/user/Shuris/aura/modules/aura-save/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+expo.modules.aurasave.aura-save-mergeReleaseResources-3 /home/user/Shuris/aura/modules/aura-save/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+expo.modules.aurasave.aura-save-release-4 /home/user/Shuris/aura/modules/aura-save/android/build/intermediates/merged_res/release/mergeReleaseResources
+expo.modules.aurasave.aura-save-release-5 /home/user/Shuris/aura/modules/aura-save/android/build/intermediates/packaged_res/release/packageReleaseResources
+expo.modules.aurasave.aura-save-main-6 /home/user/Shuris/aura/modules/aura-save/android/src/main/res
+expo.modules.aurasave.aura-save-release-7 /home/user/Shuris/aura/modules/aura-save/android/src/release/res
+gradleHome-0 /root/.gradle
