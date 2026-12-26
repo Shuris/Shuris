@@ -38,5 +38,5 @@ T('ver: mexer mostra Reiniciar, que restaura o circuito', async () => {
 });
 T('toque duplo em "Terminei!" fica na tela do projeto', async () => {
   const t = await proj('Porta com botão'), p = t.page; await t.tap('Montar'); await t.tap('Próxima camada'); await t.tap('Próxima camada');
-  await t.twice(t.btn('Terminei!')); await t.wait(250); assert.equal(await p.locator('.detail').count(), 1, 'saiu do projeto'); assert.equal(await p.locator('.layer').count(), 0, 'voltou a montar'); await t.end();
+  await t.wait(500); await t.twice(t.btn('Terminei!')); await t.wait(250); assert.equal(await p.locator('.detail').count(), 1, 'saiu do projeto'); assert.equal(await p.locator('.layer').count(), 0, 'voltou a montar'); await t.end();
 });

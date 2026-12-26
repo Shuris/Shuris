@@ -5,8 +5,9 @@ const KEY = 'redstone-lab', SCHEMA = 2;
 export const RENAMED = {}; // lição ou projeto que mudou de id leva o progresso junto: { antigo: 'novo' }
 // A 1.0.0 guardava "pular" como posição na trilha; esta é a ordem dela. Não mexa.
 const V1_ORDER = 'luz fontes forca degraus tocha blocos torre dupla repetidor atraso trava relogio pistao aderente slime quase porta medir subtrair observar cobre e cofre xor rs pulso sequencia somador colheita final'.split(' ');
-const base = () => ({ v: SCHEMA, r: 0, xp: 0, done: {}, streak: { n: 0, last: '' }, built: {}, ach: [], saves: [], sim: null, simOf: null, mine: false, skip: 0, skipTo: '', sound: true, haptic: true, lessons: 0, perfect: 0, seenSim: false, turned: false, mem: {}, at: {}, mid: null, born: 0 });
+const base = () => ({ v: SCHEMA, r: 0, xp: 0, done: {}, streak: { n: 0, last: '' }, built: {}, ach: [], saves: [], sim: null, simOf: null, mine: false, skip: 0, skipTo: '', sound: true, haptic: true, lessons: 0, perfect: 0, seenSim: false, turned: false, mem: {}, at: {}, mid: null, miss: { at: '', done: {}, off: false, ex: false }, born: 0 });
 // simOf: circuito salvo que está aberto no simulador; mine: mudou desde então; mem: memória de cada exercício; at: camada em que cada projeto parou; mid: lição pela metade; turned: já descobriu que dá para girar a cena
+// miss: missões do simulador. at: a da vez; done: cumpridas; off: faixa escondida; ex: o circuito aberto é um exemplo sem peça da pessoa
 export const on = { change() {}, full() {} }; // a interface escuta: algo mudou / não coube no aparelho
 
 // ---------- ler ----------
@@ -22,6 +23,7 @@ const marks = (o, top) => { const m = {}; for (const [id, n] of Object.entries(o
 const list = a => (Array.isArray(a) ? a : []).filter(x => plain(x) && typeof x.w === 'string').map((x, i) => ({ ...x, id: x.id ?? i, n: int(x.n), name: String(x.name || 'Circuito') }));
 const memo = o => Object.fromEntries(Object.entries(plain(o) ? o : {}).filter(([, m]) => Array.isArray(m) && m.length === 3 && m.every(n => typeof n === 'number' && n >= 0)));
 const half = m => (plain(m) && typeof m.id === 'string' && Array.isArray(m.q) && m.q.length && m.q.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= 0) ? { id: m.id, q: m.q.map(e => [e[0], !!e[1]]), solved: int(m.solved), errors: int(m.errors) } : null);
+const goals = m => plain(m) && { at: typeof m.at === 'string' ? m.at : '', done: marks(plain(m.done) ? m.done : {}, 1), off: bool(m.off, false), ex: bool(m.ex, false) };
 // Confere campo a campo: o que vier torto sai de `alt` (a cópia). Campo desconhecido fica: pode ser de uma versão mais nova
 function clean(raw, alt = base()) {
   const s = { ...base(), ...raw }, st = raw.streak, skip = int(raw.skip);
@@ -35,7 +37,7 @@ function clean(raw, alt = base()) {
   s.skip = skip; s.skipTo = typeof raw.skipTo === 'string' ? raw.skipTo : !raw.v && skip && V1_ORDER[skip] || '';
   s.saves = list(raw.saves); s.sim = typeof raw.sim === 'string' ? raw.sim : null;
   s.mine = bool(raw.mine, !!s.sim); s.sound = bool(raw.sound, alt.sound); s.haptic = bool(raw.haptic, alt.haptic); s.seenSim = bool(raw.seenSim, alt.seenSim); s.turned = bool(raw.turned, alt.turned);
-  s.mem = memo(raw.mem); s.at = plain(raw.at) ? Object.fromEntries(Object.entries(raw.at).map(([id, n]) => [id, int(n)]).filter(e => e[1])) : {}; s.mid = half(raw.mid); s.born = raw.born > 1e12 && raw.born < 1e13 ? raw.born : Date.now();
+  s.mem = memo(raw.mem); s.at = plain(raw.at) ? Object.fromEntries(Object.entries(raw.at).map(([id, n]) => [id, int(n)]).filter(e => e[1])) : {}; s.mid = half(raw.mid); s.miss = goals(raw.miss) || alt.miss; s.born = raw.born > 1e12 && raw.born < 1e13 ? raw.born : Date.now();
   return s;
 }
 // Melhor versão de uma gaveta: a principal; o arquivo do Android se for mais novo; a cópia se as duas falharem
@@ -77,17 +79,21 @@ export function save() {
   if (!ok && !told) { told = true; on.full(); }
   on.change(); return ok;
 }
-let job = null, timer = 0;
-export function soon(fn, ms = 800) { job = fn; clearTimeout(timer); timer = setTimeout(flush, ms); } // grava daqui a pouco...
+let job = null, timer = 0, since = 0;
+export function soon(fn, ms = 800) { // grava daqui a pouco (quem mexe sem parar grava a cada 4 s)...
+  const now = Date.now(); if (!job) since = now;
+  job = fn; clearTimeout(timer); timer = setTimeout(flush, Math.max(0, Math.min(ms, since + 4000 - now)));
+}
 export function flush() { clearTimeout(timer); const f = job; job = null; if (f) { try { f(); } catch { /* grava o resto */ } save(); } }
 globalThis.document?.addEventListener?.('visibilitychange', () => document.hidden && flush()); // ...ou já, se o app sair da tela
 globalThis.addEventListener?.('pagehide', flush);
 
 export const S = start();
 function swap(next) { const { r } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, next, { r }); save(); }
-const undoable = make => { flush(); const old = { ...S }; swap(make()); return () => { flush(); swap(old); }; };
-// Recomeça a trilha. Circuitos e ajustes ficam. Devolve uma função que desfaz
-export const reset = () => undoable(() => ({ ...base(), saves: S.saves, sim: S.sim, simOf: S.simOf, mine: S.mine, sound: S.sound, haptic: S.haptic, seenSim: S.seenSim, turned: S.turned, born: Date.now() }));
+const undoable = (make, keep = () => ({})) => { flush(); const old = { ...S }; swap(make()); return () => { flush(); swap({ ...old, ...keep() }); }; };
+// Recomeça a trilha. Circuitos e ajustes ficam, na ida e na volta. Devolve uma função que desfaz
+const table = () => ({ saves: S.saves, sim: S.sim, simOf: S.simOf, mine: S.mine, sound: S.sound, haptic: S.haptic, seenSim: S.seenSim, turned: S.turned });
+export const reset = () => undoable(() => ({ ...base(), ...table(), born: Date.now() }), table);
 
 // ---------- levar para outro aparelho: tudo em um texto ----------
 const sum = t => { let a = 7; for (let i = 0; i < t.length; i++) a = Math.imul(a, 31) + t.charCodeAt(i) | 0; return (a >>> 0).toString(36).padStart(7, '0'); };

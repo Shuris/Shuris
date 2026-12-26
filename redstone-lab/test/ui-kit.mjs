@@ -63,10 +63,11 @@ export async function open(state = {}, { args, before } = {}) {
     touch: async (fn, arg) => { const p = await t.point(fn, arg); await page.touchscreen.tap(...p); await page.waitForTimeout(40); },
     hold: async (fn, arg, ms = 600) => { const p = await t.point(fn, arg); await fingers('touchStart', p); await page.waitForTimeout(ms); await fingers('touchEnd'); await page.waitForTimeout(40); },
     drag: async (a, b) => { await fingers('touchStart', a); for (let i = 1; i <= 6; i++) { await fingers('touchMove', [a[0] + (b[0] - a[0]) * i / 6, a[1] + (b[1] - a[1]) * i / 6]); await page.waitForTimeout(16); } await fingers('touchEnd'); await page.waitForTimeout(60); },
-    twice: async (a, b = a) => { const c = async l => { const r = await l.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; }, [p, q] = [await c(a), await c(b)]; for (const x of [p, q]) { fingers('touchStart', x); fingers('touchEnd'); await page.waitForTimeout(70); } await page.waitForTimeout(60); }, // dois toques a ~70 ms
+    twice: async (a, b = a) => { const c = async l => { let r = await l.boundingBox(), o; do { o = r; await page.waitForTimeout(60); r = await l.boundingBox(); } while (o.x !== r.x || o.y !== r.y); return [r.x + r.width / 2, r.y + r.height / 2]; } /* espera a folha parar de subir */, [p, q] = [await c(a), await c(b)]; for (const x of [p, q]) { fingers('touchStart', x); fingers('touchEnd'); await page.waitForTimeout(70); } await page.waitForTimeout(60); }, // dois toques a ~70 ms
     cells: () => page.evaluate(() => { const w = window.__app.live().world; return [...w.cells].map(([k, b]) => ({ ...b, at: w.xyz(k).join() })); }),
     get: p => page.evaluate(p => { const w = window.__app.live().world; return w.get(window.__app.K(w, p)); }, p), // coordenadas do texto da lição
     top: () => page.locator('.stats .stat b').allTextContents(), // [dias, XP, conquistas] no cabeçalho
+    kill: async () => { const d = await page.evaluate(() => JSON.stringify({ ...localStorage })); await ctx.close(); return open(null, { before: { content: `if (!sessionStorage.getItem('ok')) { sessionStorage.setItem('ok', '1'); Object.assign(localStorage, ${d}); }` } }); }, // o Android matou o app: reabre só com o que já estava gravado, sem aviso de saída
     end: async () => { await ctx.close(); assert.deepEqual(errors, [], 'erros de JavaScript'); },
   };
   return t;

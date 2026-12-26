@@ -1,14 +1,6 @@
-// Trilha de lições. Formato em NOTES.md. Nas opções: '*' = certa, '#id' = ícone.
-const see = (text, world, goal, x) => ({ type: 'see', text, world, goal, ...x });
-const quiz = (text, opts, why, x) => ({
-  type: 'quiz', text, why, answer: opts.findIndex(o => o[0] === '*'),
-  options: opts.map(o => o.replace(/^\*/, '')).map(o => (o[0] === '#' ? { icon: o.slice(1) } : { text: o })), ...x,
-});
-const tap = (text, world, answer, among, play, why, x) => ({ type: 'tap', text, world, answer, among, play, why, ...x });
-const match = (text, ...pairs) => ({ type: 'match', text, pairs });
-const build = (text, world, tray, check, solution, hint, x) => ({ type: 'build', text, world, tray, check, solution, hint, ...x });
-const lesson = (id, title, icon, ...steps) => ({ id, title, icon, steps });
-const touch = (...p) => ({ touch: p }); // meta: tocar em cada um destes blocos ([x, y, z, vezes])
+// Trilha de lições. Formato em NOTES.md.
+import { see, quiz, tap, match, build, lesson, touch } from './steps.js';
+import { EXTRA } from './advanced.js';
 const FOLLOW = ['0>0', '1>1', '0>0'], INVERT = ['0>1', '1>0', '0>1'];
 
 // ---------- circuitos usados mais de uma vez ----------
@@ -230,3 +222,6 @@ export const UNITS = [
       build('Desafio final: a porta começa fechada.', ['S S S S S . . . / . . . . S A> S .', 'b . . d S . . . / . . . . . A> S .'], ['c>', 'U', 'tv'], { press: [0, 1, 0], out: [5, 1, 1], toggles: true, starts: true }, [[1, 1, 0, 'U'], [2, 1, 0, 'c>'], [4, 1, 1, 'tv']], 'Lembrar, ler e inverter.')),
   ] },
 ];
+
+// as lições avançadas entram no meio das unidades: { unit, after, lesson }
+for (const { unit, after, lesson: l } of EXTRA) { const u = UNITS.find(u => u.id === unit).lessons; u.splice(u.findIndex(x => x.id === after) + 1, 0, l); }

@@ -26,7 +26,7 @@ for (const l of units.flat()) {
           const st = window.__app.live(), w = st.world, use = [...w.cells].filter(([, b]) => ['lever', 'button', 'plate', 'target', 'cane', 'barrel', 'rep', 'comp', 'note'].includes(b.t)).sort((a, b) => ['lever', 'button', 'plate', 'target', 'cane', 'barrel', 'rep', 'comp', 'note'].indexOf(a[1].t) - ['lever', 'button', 'plate', 'target', 'cane', 'barrel', 'rep', 'comp', 'note'].indexOf(b[1].t)).map(e => e[0]);
           const said = () => document.querySelector('.foot.say');
 const wait = ms => new Promise(r => setTimeout(r, ms)), tapK = k => st.view.onTap({ k, face: 1, near: -2 }, () => null);
-          if (s.goal.touch) { for (const [x, y, z, n = 1] of s.goal.touch) for (let i = 0; i < n; i++) { tapK(window.__app.K(w, [x, y, z])); await wait(120); } return; }
+          if (s.goal.touch) { for (const [x, y, z, n = 1] of s.goal.touch) for (let i = 0; i < n; i++) { const k = window.__app.K(w, [x, y, z]); while (['plate', 'button'].includes(w.get(k).t) && w.get(k).on) await wait(50); tapK(k); await wait(120); } return; } // placa e botão só contam de novo depois de voltar
           for (let mask = 1; mask < 64 && !said(); mask++) { const bit = Math.log2(mask & -mask); tapK(use[(s.goal.taps ? mask - 1 : bit) % use.length]); for (let i = 0; i < (s.goal.after ? 40 : 9) && !said(); i++) await wait(100); }
         }, s);
       } else if (s.type === 'quiz') {

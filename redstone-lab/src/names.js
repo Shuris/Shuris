@@ -25,7 +25,7 @@ export const nameOf = b => PT[itemOf(b)] || '';
 // Lista de materiais: [[id, quantidade]...]
 export function materials(world, keep = () => true) {
   const m = new Map();
-  for (const [k, b] of world.cells) { const id = itemOf(b); if (id && keep(k, b)) m.set(id, (m.get(id) || 0) + 1); }
+  for (const [k, b] of world.cells) { const id = itemOf(b); if (id && keep(k, b)) m.set(id, b.t === 'water' ? 1 : (m.get(id) || 0) + 1); }
   return [...m].sort((a, b) => b[1] - a[1]);
 }
 

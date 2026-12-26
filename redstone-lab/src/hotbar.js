@@ -29,21 +29,28 @@ export class Piece {
 }
 // Puxar fio: com o pó escolhido, arrastar a partir de um fio (ou de quem dá sinal) põe pó casa a casa
 const ENDS = new Set(['wire', 'lever', 'button', 'plate', 'torch', 'rep', 'comp', 'rblock', 'obs']);
-const walk = (w, a, b) => { // células vizinhas, sem diagonal, de a até b (na mesma camada)
-  let [x, y, z] = w.xyz(a); const [X, Y, Z] = w.xyz(b), out = []; if (y !== Y) return [b];
-  while (x !== X || z !== Z) { if (Math.abs(X - x) >= Math.abs(Z - z)) x += Math.sign(X - x); else z += Math.sign(Z - z); out.push(w.key(x, y, z)); }
-  return out;
+const STOP = new Set(['lamp', 'bulb', 'piston', 'head', 'moving', 'door', 'note', 'disp', 'target', 'obs', 'barrel', 'rblock']); // o fio chega ao lado deles, não sobe em cima
+// Próxima casa do fio indo de k para a coluna (X, Z): mesma altura, ou um degrau acima ou abaixo, sem pular nenhuma
+const step = (w, k, X, Z, ok) => {
+  const [x, y, z] = w.xyz(k), dx = X - x, dz = Z - z, wide = Math.abs(dx) >= Math.abs(dz), nx = wide ? x + Math.sign(dx) : x, nz = wide ? z : z + Math.sign(dz);
+  if (!dx && !dz) return -1;
+  const up = !STOP.has(w.at(nx, y, nz).t) && w.get(w.nb(k, 1)).t === 'air';
+  for (const q of up ? [y, y + 1, y - 1] : [y, y - 1]) if (w.inside(nx, q, nz)) { const n = w.key(nx, q, nz); if (w.get(n).t === 'wire' || ok(n)) return n; }
+  return -1;
 };
 export function puller({ stage, piece, snap, done, mark = {} }) { // piece(): a peça de pó, se estiver escolhida; snap(): guarda o desfazer; done(): pôs algum
   let end = -1, stroke = false;
   return {
-    onPull: hit => { if (!piece() || !hit || hit.k < 0 || !ENDS.has(stage().world.get(hit.k).t)) return false; end = hit.k; stroke = false; return true; },
+    onPull: hit => { // no chão da casa de uma alavanca ou tocha também vale
+      const k = hit ? hit.k < 0 ? hit.near : hit.k : -1; if (!piece() || !(k >= 0 && ENDS.has(stage().world.get(k).t))) return false;
+      end = k; stroke = false; return true;
+    },
     onPath: hit => {
       const st = stage(), w = st.world, p = piece(); if (!hit || !p) return;
-      const to = hit.k >= 0 && w.get(hit.k).t === 'wire' ? hit.k : hit.face === 1 ? hit.near : -1; if (to < 0 || to === end) return;
-      let put = 0;
-      for (const k of walk(w, end, to)) {
-        if (w.get(k).t === 'air') { const nb = { ...p.make(1, 2), ...mark }; if (!w.canPlace(k, nb)) break; if (!stroke) { snap(); stroke = true; } w.place(k, nb); put++; } else if (w.get(k).t !== 'wire') break;
+      const t = hit.k >= 0 ? w.get(hit.k).t : '', to = t === 'wire' ? hit.k : hit.face === 1 && !STOP.has(t) ? hit.near : -1; if (to == null || to < 0 || to === end) return;
+      const [X, , Z] = w.xyz(to), nb = () => ({ ...p.make(1, 2), ...mark }); let put = 0;
+      for (let i = 0, k; i < 60 && (k = step(w, end, X, Z, n => w.canPlace(n, nb()))) >= 0; i++) {
+        if (w.get(k).t !== 'wire') { if (!stroke) { snap(); stroke = true; } w.place(k, nb()); put++; }
         end = k;
       }
       if (put) { play('place'); buzz('tick'); st.flush(); done(); }

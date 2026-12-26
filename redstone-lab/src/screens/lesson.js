@@ -3,7 +3,7 @@ import { Piece, slot, puller } from '../hotbar.js';
 import { load, token } from '../format.js';
 import { runCheck, goalMet, drive } from '../check.js';
 import { S, save, practice, streak, strength, learn } from '../store.js';
-import { h, icon, svg, btn, ibtn, late, mascot, openScreen, closeScreen, confetti, sheet, scene, world as paint, setBars, THEME } from '../ui.js';
+import { h, icon, svg, btn, ibtn, late, mascot, still, lit, openScreen, closeScreen, topScreen, confetti, sheet, scene, world as paint, setBars, THEME } from '../ui.js';
 import { THEMES } from '../view.js';
 import { play, buzz } from '../sound.js';
 import { UNITS } from '../content/lessons.js';
@@ -30,7 +30,7 @@ function run(steps, lesson, theme, done) {
   const mid = lesson.id && S.mid?.id === lesson.id && S.mid.q.every(([i]) => i < steps.length) ? S.mid : null; // continua de onde parou
   const queue = mid ? mid.q.map(([i, again]) => ({ ...steps[i], i, again })) : steps.map((x, i) => ({ ...x, i, again: false })), total = steps.length;
   let solved = mid?.solved || 0, errors = mid?.errors || 0, stage = null, finished = false, combo = 0; // combo: acertos seguidos sobem o tom
-  const fill = h('i'), bar = h('div.dust', { role: 'progressbar', 'aria-label': 'Progresso' }, fill);
+  const fill = h('i'), bar = h('div.dust.go', { role: 'progressbar', 'aria-label': 'Progresso' }, fill);
   const body = h('div.step'), foot = h('div.foot');
   const quit = () => {
     if (finished || !solved || lesson.id) return closeScreen(scr); // a lição fica guardada no passo atual: sai direto
@@ -39,24 +39,27 @@ function run(steps, lesson, theme, done) {
   };
   const el = h('div.lesson', {}, h('div.top', {}, ibtn('close', 'Sair', quit), bar), body, foot);
   // a conquista sai aqui para valer também com o botão voltar
-  const scr = openScreen(el, { bars: ['#ffffff', '#ffffff', true], onclose: () => { stage?.close(); if (finished) award(); done?.(); } });
+  const scr = openScreen(el, { bars: ['#ffffff', '#ffffff', true], onclose: () => { stage?.close(); stage = null; if (finished) award(); done?.(); } }); // stage = null: a repetição da falha para de mexer no 3D, que é um só para o app todo
   scr.back = quit;
 
-  const progress = () => { fill.style.width = `${Math.max(4, solved / total * 100)}%`; bar.setAttribute('aria-valuenow', Math.round(solved / total * 100)); };
+  const progress = (n = solved) => { fill.style.transform = `translateX(${Math.max(4, n / total * 100) - 100}%)`; bar.setAttribute('aria-valuenow', Math.round(n / total * 100)); };
   function cta(label, fn, on = true, cls = 'green') {
     const b = late(btn(label, fn, cls)); b.disabled = !on; foot.className = 'foot'; foot.replaceChildren(b); return b;
   }
-  function verdict(ok, msg, next, title) {
+  function verdict(ok, msg, next, title, gain = ok) { // gain: vale um passo da barra
     combo = ok ? combo + 1 : 0; play(ok ? 'good' : 'bad', { combo: combo - 1 }); buzz(ok ? 'good' : 'bad');
     foot.className = 'foot say ' + (ok ? 'ok' : 'no'); body.classList.add('told');
-    const lumi = body.querySelector('.hello .mascot'); lumi?.face(ok ? 'wow' : 'sad'); // uma Lumi por vez na tela
-    foot.replaceChildren(h('div.said', { role: 'status' }, lumi ? null : mascot(ok ? 'wow' : 'sad'), h('div', {}, h('b', {}, title || (ok ? pick(CHEER) : pick(OOPS))), msg ? h('p', {}, msg) : null)),
+    const lumi = body.querySelector('.hello .mascot'), wait = !lumi && !still(), who = lumi || mascot(wait ? (ok ? 'sleep' : 'happy') : ok ? 'wow' : 'sad'); // uma Lumi por vez na tela
+    if (wait) setTimeout(() => who.react(ok), 90); else who.react(ok); // chega como estava e aí acende ou apaga
+    if (gain) { progress(solved + 1); fill.replaceChildren(h('b')); } // a barra anda já no acerto; o brilho corre até a ponta
+    foot.replaceChildren(h('div.said', { role: 'status' }, lumi ? null : who, h('div', {}, h('b', {}, title || (ok ? pick(CHEER) : pick(OOPS))), msg ? h('p', {}, msg) : null)),
       late(btn('Continuar', next, ok ? 'green' : 'orange')));
   }
   function advance(ok, sure = ok) { // sure: acertou de primeira? É o que conta para a revisão
     const cur = queue.shift();
     if (cur.s.type !== 'see' && !cur.again) learn(cur.id, sure);
-    if (ok) solved++; else { errors++; queue.push({ ...cur, again: true }); }
+    if (!ok) errors++;
+    if (ok || cur.again) solved++; else queue.push({ ...cur, again: true }); // cada exercício volta uma vez só: a lição sempre termina, e a revisão traz de novo o que ficou fraco
     if (lesson.id) S.mid = queue.length ? { id: lesson.id, q: queue.map(q => [q.i, q.again]), solved, errors } : null;
     save(); progress();
     if (queue.length) show(); else finish();
@@ -119,7 +122,7 @@ function run(steps, lesson, theme, done) {
     tap(step) {
       let sel = null, locked = false;
       const near = k => { if (k < 0) return null; if (among.includes(k)) return k; const [x, , z] = m.world.xyz(k); return among.find(a => { const p = m.world.xyz(a); return p[0] === x && p[2] === z; }) ?? null; };
-      const m = mountStage(step, { onTap: (hit, around) => {
+      const m = mountStage(step, { onAim: (hit, around) => (locked ? null : near(hit?.k ?? -1) ?? near(around(h => near(h.k) != null)?.k ?? -1)), onTap: (hit, around) => {
         if (locked) return;
         const k = near(hit?.k ?? -1) ?? near(around(h => near(h.k) != null)?.k ?? -1);
         if (k == null) return;
@@ -159,7 +162,10 @@ function run(steps, lesson, theme, done) {
     },
     build(step) {
       let tries = 0, busy = false, used = false, put = 0, sel, go, slots = [], back = null; const hist = [];
-      const m = mountStage(step, { onCam: () => refresh(), onTap: (hit, around) => {
+      const m = mountStage(step, { onCam: () => refresh(), onAim: (hit, around) => { // mesma escolha do onTap, para o 3D contornar antes de soltar
+        if (busy || back) return null; const can = q => mine(q.k) || PRESS.has(type(q.k)) || make(q);
+        if (!hit || !can(hit)) hit = around(can); return !hit ? null : mine(hit.k) ? base(hit.k) : PRESS.has(type(hit.k)) ? hit.k : hit.near;
+      }, onTap: (hit, around) => {
         if (back) return back(); // toque encerra a repetição da falha
         if (busy) { if (hit && PRESS.has(type(hit.k))) stage.use(hit.k); return; }
         const can = q => mine(q.k) || PRESS.has(type(q.k)) || make(q);
@@ -181,7 +187,7 @@ function run(steps, lesson, theme, done) {
         play('click'); buzz('hold'); stage.flush(); calm(); refresh();
       }, ...puller({ stage: () => stage, piece: () => !busy && sel?.b.t === 'wire' ? sel : null, mark: { me: true }, snap: () => snap(), done: () => { put = performance.now(); calm(); refresh(); } }) },
       w => [...levers(w), ...step.solution.map(p => K(w, p)).filter(k => k >= 0)]);
-      const first = m.world.clone(); // cenário intacto: base da solução e do último desfazer
+      const first = m.world.clone(); let from = first; // cenário intacto, base da solução; from: para onde volta o último desfazer (o cenário ou a solução mostrada)
       const type = k => (k < 0 ? 'air' : m.world.get(k).t);
       const base = k => { const b = m.world.get(k), q = b.b || b; return q.t === 'head' ? m.world.nb(k, q.f ^ 1) : k; }; // cabeça do pistão -> corpo
       const mine = k => { if (k < 0) return false; const b = m.world.get(base(k)); return !!(b.me || b.b?.me); }; // a marca anda junto com a peça
@@ -197,7 +203,7 @@ function run(steps, lesson, theme, done) {
       const undo = ibtn('undo', 'Desfazer', () => {
         back?.();
         if (busy || (!hist.length && !used)) return;
-        const w = hist.pop(); m.world = w && hist.length ? w : first.clone(); if (!hist.length) used = false;
+        const w = hist.pop(); m.world = w && hist.length ? w : from.clone(); if (!hist.length) used = false;
         stage.view.mark([]); stage.swap(m.world); calm(); refresh();
       });
       const tray = h('div.tray'), tip = h('p.tip', { role: 'status' }, HOW);
@@ -211,21 +217,22 @@ function run(steps, lesson, theme, done) {
         if (sel === q && q.seen) q.turn(); else if (q.turns) tell('Toque de novo para girar'); // o 1º toque só escolhe
         q.seen = true; sel = q; refresh();
       } }));
-      tray.append(...slots);
+      slots.forEach((s, i) => s.style.setProperty('--n', i)); tray.append(...slots); // --n: entram uma depois da outra
       const solve = () => {
         back?.(); hist.length = 0; used = false; m.world = first.clone();
         for (const [x, y, z, t] of step.solution) m.world.place(K(m.world, [x, y, z]), { ...token(t), me: true });
-        m.world.run(10); m.world.fx = []; stage.view.mark([]); stage.swap(m.world); refresh();
+        m.world.run(10); m.world.fx = []; from = m.world.clone(); stage.view.mark([]); stage.swap(m.world); refresh();
       };
       const replay = (at, show) => { // repete no circuito, em uma cópia, o caso que falhou. Qualquer toque volta
         const bad = k => stage.view.mark([k], '#ff8a1f');
         if (!show?.path && !show?.use) return at && bad(K(m.world, at));
         const w = m.world.clone(), T = [], sets = show.path || [];
         const then = (ms, f) => T.push(setTimeout(() => { if (stage?.world === w) f(); }, ms));
-        sets.slice(0, -2).forEach(v => { v.forEach((x, j) => drive(w, show.in[j], x)); w.run(60); }); w.fx = [];
+        sets.slice(0, -2).forEach(v => { v.forEach((x, j) => drive(w, show.in[j], x)); w.run(60); });
+        for (let n = (show.times || 1) - 2; n > 0; n--) { drive(w, show.use, 1); w.run(60); } w.fx = []; // só os dois últimos apertos aparecem
         busy = true; stage.view.mark([]); stage.swap(w); let t = 450;
         for (const v of sets.slice(-2)) { then(t, () => v.forEach((x, j) => { const k = K(w, show.in[j]), b = w.get(k); if (b.t === 'lever' ? !!b.on !== !!x : x) stage.use(k); })); t += 850; }
-        if (show.use) { then(t, () => stage.use(K(w, show.use))); t += 850; }
+        if (show.use) for (let n = Math.min(show.times || 1, 2); n--;) { then(t, () => stage.use(K(w, show.use))); t += 850; }
         then(t, () => at && bad(K(w, at)));
         back = () => { T.forEach(clearTimeout); back = null; busy = false; if (stage?.world === w) { stage.view.mark([]); stage.swap(m.world); refresh(); } };
         T.push(setTimeout(() => back?.(), t + 2200)); refresh();
@@ -235,7 +242,7 @@ function run(steps, lesson, theme, done) {
         const r = runCheck(m.world, step.check), ok = tries < 3 || queue[0].again; // quem viu a solução refaz uma vez, no fim
         if (r.ok) {
           busy = true; stage.view.mark([]); go = null; refresh(); demo(m.world, step.check);
-          return verdict(true, ok ? step.why : 'Ele volta no fim, para fixar.', () => advance(ok, !tries), ok ? '' : 'Agora foi!');
+          return verdict(true, ok ? step.why : 'Ele volta no fim, para fixar.', () => advance(ok, !tries), ok ? '' : 'Agora foi!', ok);
         }
         tries++; play('bad'); buzz('bad'); m.box.classList.add('shake'); setTimeout(() => m.box.classList.remove('shake'), 400);
         tell(r.msg || 'Ainda não funciona.', true); if (tries > 1 && step.hint) tip.append(h('b', {}, step.hint));
@@ -266,15 +273,20 @@ function run(steps, lesson, theme, done) {
     S.xp += xp; S.lessons++; if (perfect) S.perfect++;
     if (lesson.id) S.done[lesson.id] = Math.max(S.done[lesson.id] || 0, perfect ? 2 : 1);
     const up = practice(); save();
-    play(first && UNITS[lesson.unit].lessons.every(l => S.done[l.id]) ? 'unit' : 'win'); buzz('good');
-    el.className = 'lesson screen finish-screen'; paint(el, theme, 8, true); setBars([THEMES[theme].sky[0], THEME[theme][4], false]);
-    const num = h('b', {}, '0');
-    el.replaceChildren(h('div.party', {}, h('h1', {}, perfect ? 'Lição perfeita!' : lesson.id ? 'Lição concluída!' : 'Revisão feita!'), mascot(perfect ? 'wow' : 'happy', 'huge')),
-      h('div.ground', {}, h('div.scores', {}, h('div.score.gold', {}, h('small', {}, 'XP'), h('span', {}, icon('experience_bottle'), num)),
-        h('div.score.red', { class: up ? 'up' : '' }, h('small', {}, 'Sequência'), h('span', {}, icon('campfire'), h('b', {}, streak() + (streak() === 1 ? ' dia' : ' dias'))))),
-      h('div.foot', {}, late(btn('Continuar', () => closeScreen(scr), 'green'), 800))));
-    let n = 0; const t = setInterval(() => { n = Math.min(xp, n + 1); num.textContent = '+' + n; if (n === xp) clearInterval(t); }, 45);
-    confetti(el);
+    const unit = first && UNITS[lesson.unit].lessons.every(l => S.done[l.id]) && UNITS[lesson.unit], now = still(), mood = perfect || unit ? 'wow' : 'happy';
+    const then = (ms, f) => setTimeout(() => { if (topScreen() === scr) f(); }, ms), days = n => n + (n === 1 ? ' dia' : ' dias');
+    play(unit ? 'unit' : 'win'); buzz('good');
+    el.className = 'lesson screen finish-screen' + (unit ? ' whole' : ''); paint(el, theme, 8, true); setBars([THEMES[theme].sky[0], THEME[theme][4], false]);
+    // em ordem: a Lumi acende, o título sobe, o XP conta e, só se a sequência cresceu, a fogueira pega. O botão não espera nada disso
+    const lumi = mascot(now ? mood : 'sleep', 'huge'), num = h('b', {}, '+' + (now ? xp : 0)), fire = h('b', {}, days(streak() - (up && !now)));
+    const red = h('div.score.red', { class: up ? (now ? 'up' : 'up wait') : '' }, h('small', {}, 'Sequência'), h('span', {}, icon('campfire'), fire));
+    el.replaceChildren(h('div.party', {}, h('h1', {}, unit ? 'Unidade completa!' : perfect ? 'Lição perfeita!' : lesson.id ? 'Lição concluída!' : 'Revisão feita!'),
+      unit ? [h('div.lamps', { class: unit.lessons.length > 5 ? 'many' : '' }, unit.lessons.map((l, n) => h('i', { style: `--n:${n}` }, icon(lit(l.icon))))), h('i.rays')] : null, lumi),
+      h('div.ground', {}, h('div.scores', {}, h('div.score.gold', {}, h('small', {}, 'XP'), h('span', {}, icon('experience_bottle'), num)), red),
+        h('div.foot', {}, late(btn('Continuar', () => closeScreen(scr), 'green'), 800))));
+    then(unit ? 760 : 160, () => { lumi.react(true, mood); confetti(el, unit ? 3 : 1); }); // na unidade, junto do acorde final
+    then(unit ? 950 : 480, () => { let n = now ? xp : 0; const t = setInterval(() => { n = Math.min(xp, n + 1); num.textContent = '+' + n; if (n % 3 === 1 && topScreen() === scr) play('xp', { n: (n - 1) / 3 }); if (n === xp) clearInterval(t); }, 45); });
+    if (up) then(unit ? 1700 : 1200, () => { red.classList.remove('wait'); red.classList.add('land'); fire.textContent = days(streak()); play('streak'); });
   }
   progress(); show();
   return scr;

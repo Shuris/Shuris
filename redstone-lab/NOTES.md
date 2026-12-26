@@ -11,12 +11,13 @@ Público: do zero ao avançado. **Pouco texto**: frase curta, tom de Duolingo, n
 | `src/names.js` | `itemOf(b)`, `nameOf(b)`, `materials(world)`, `why(w, k)` (por que a peça está assim); ids = ids do Minecraft. Os nomes saem de `BLOCKS`: mude lá. |
 | `src/view.js`, `src/states.js` | Visualizador 3D (three.js) e tradução para blockstates. |
 | `src/stage.js` | Palco: mundo + visualizador + relógio (20 gt/s). Um só `View` é reaproveitado por todas as telas; `live()` é o palco atual. |
+| `src/missions.js`, `src/screens/mission.js` | Missões do simulador: `Watch` reconhece o pedido em qualquer circuito (puro, sem tela); `missionBar()` é a faixa. |
 | `src/hotbar.js` | Bandeja de peças (`Piece`, `slot`) e puxar fio com o dedo (`puller`). |
 | `src/store.js` | Progresso salvo (ver abaixo). |
 | `src/guard.js` | Roda antes de tudo, em JS antigo: WebView velho demais, falta de WebGL e APIs que faltam. |
 | `src/ui.js`, `src/sound.js` | `h()`, botões, folhas, avisos; sons sintetizados (`play`) e vibração (`buzz`). |
 | `src/check.js` | Correção dos desafios. |
-| `src/content/{lessons,projects,blocks}.js` | Conteúdo. |
+| `src/content/{lessons,advanced,projects,blocks}.js` | Conteúdo. `advanced.js` encaixa lições no meio das unidades; `steps.js` tem os ajudantes. |
 | `src/screens/*.js`, `src/app.js`, `src/style.css` | Interface. |
 | `tools/assets.mjs` | Gera `assets-mc/generated.js` a partir das texturas do jogo (não vai para o git). |
 | `android/` | Projeto Android e script do APK. |
@@ -33,6 +34,7 @@ view.sync()                          // chame após world.tick()/use()/place(): 
 view.alpha = 0..1                    // fração do gt atual, para animar pistões (moving: b.at .. b.at+2)
 view.onTap = hit => {}               // toque curto; hit = { k, face, near } | null; near = chave da célula vizinha à face (onde colocar)
 view.onHold = hit => {}              // toque longo (~400 ms)
+view.onAim = (hit, around) => k|null // com o dedo encostado: chave da casa ou do bloco a contornar; Stage recebe o mesmo em { onAim }
 view.onPull / view.onPath            // arrastar a partir de um fio ou fonte: usado por hotbar.puller()
 view.pick(clientX, clientY)          // mesmo formato de hit; toque no chão devolve k = -1, face 1, near = célula y=0
 view.heading()                       // direção horizontal (2..5) para onde a câmera olha
@@ -71,12 +73,13 @@ Steps (`world` = camadas no formato texto):
 ## src/check.js
 ```js
 runCheck(world, check) -> { ok, msg, at?, show? }   // clona o mundo; msg curta em pt-BR quando falha
-// at = célula errada; show = { in, path } | { use }: como a tela repete a falha para a pessoa ver
+// at = célula errada; show = { in, path } | { use, times? }: como a tela repete a falha para a pessoa ver
 goalMet(world, goal, { taps, used, since })         // meta dos passos `see`
 check: { in: [[x,y,z]...], out: [[x,y,z]...], rows: ['0>0', '1>1'], wait? }   // tabela-verdade: liga/desliga alavancas
      | { blink: [x,y,z], start?: [x,y,z] }        // fica piscando
      | { on: [x,y,z] } | { power: [x,y,z], eq|min }
      | { press: [x,y,z], out: [x,y,z], toggles: true } | { press, out, lasts: gt }
+     | { press, count: [[x,y,z]...] }             // contador binário: cada aperto soma 1; casas da maior para a menor
 isOn(block) -> bool      // lâmpada, lâmpada de cobre (lit), pistão (ext), porta, pó (p>0)...
 ```
 ## src/content/projects.js
@@ -100,4 +103,4 @@ Campo novo: ponha o padrão em `base()` e confira em `clean()`. Nunca mude o sen
 O Android chama `window.onBack()` (true = tratado), `window.onHide()` e `window.onFile(texto)` (null = cópia salva, '' = não deu, texto = conteúdo aberto).
 
 ## Testes
-`npm test` roda tudo: motor contra as regras do Java (`engine-java`), mundos aleatórios (`engine-fuzz`), conteúdo (toda lição tem solução, todo projeto funciona), progresso salvo (`store`), sons, e a interface com toque real (`ui-*`, precisa do Playwright; `test/ui-kit.mjs`). `tools/e2e.mjs <pasta> "" 0/3` joga um terço das lições pela tela e fotografa cada passo.
+`npm test` roda tudo: motor contra as regras do Java (`engine-java`), mundos aleatórios (`engine-fuzz`), conteúdo (toda lição tem solução, todo projeto funciona), progresso salvo (`store`), sons, e a interface com toque real (`ui-*`, precisa do Playwright; `test/ui-kit.mjs`). `tools/e2e.mjs <pasta> "" 0/3` joga um terço das lições pela tela e fotografa cada passo. `test/ui-macaco.mjs <aba> <segundos> <semente>` toca ao acaso procurando travas e exceções.

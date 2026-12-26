@@ -47,7 +47,7 @@ test('estrutura e textos', () => {
   assert.deepEqual(UNITS.map(u => u.theme), THEMES);
   const ids = new Set();
   for (const u of UNITS) {
-    icons(u.icon); assert.ok(u.lessons.length >= 3 && u.lessons.length <= 5, u.id);
+    icons(u.icon); assert.ok(u.lessons.length >= 3 && u.lessons.length <= 8, u.id);
     for (const l of u.lessons) {
       assert.ok(!ids.has(l.id), 'id repetido ' + l.id); ids.add(l.id); icons(l.icon);
       assert.ok(l.steps.length >= 5 && l.steps.length <= 8, `${l.id}: ${l.steps.length} passos`);

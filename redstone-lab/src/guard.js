@@ -4,6 +4,7 @@
   if (!window.globalThis) window.globalThis = window; // Chrome < 71
   if (!E.replaceChildren) E.replaceChildren = function () { while (this.lastChild) this.removeChild(this.lastChild); this.append.apply(this, arguments); }; // < 86
   if (!E.toggleAttribute) E.toggleAttribute = function (n, on) { if (on === undefined) on = !this.hasAttribute(n); if (on) this.setAttribute(n, ''); else this.removeAttribute(n); return on; }; // < 69
+  if (!Object.fromEntries) Object.fromEntries = function (list) { var o = {}; Array.from(list).forEach(function (e) { o[e[0]] = e[1]; }); return o; }; // < 73: sem isto o app nem abria
   if (!A.flat) { // < 69
     A.flat = function (d) { d = d === undefined ? 1 : d; return this.reduce(function (o, x) { return o.concat(Array.isArray(x) && d > 0 ? x.flat(d - 1) : [x]); }, []); };
     A.flatMap = function (f, t) { return this.map(f, t).flat(); };

@@ -18,6 +18,7 @@ export function h(tag, props, ...kids) {
 }
 export const icon = (id, cls = '') => h('img.px', { src: ICONS[id] || ICONS.redstone, alt: '', class: cls, draggable: 'false' });
 export const tex = id => TEX[id];
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches; // a pessoa pediu menos movimento: tudo já nasce no lugar
 
 const P = {
   close: 'M5 5l14 14M19 5L5 19', back: 'M15 4l-8 8 8 8', play: 'M7 4l13 8-13 8z', pause: 'M7 4v16M17 4v16', step: 'M5 4l10 8-10 8zM19 4v16',
@@ -49,13 +50,15 @@ const FACES = {
   sad: ['4,7 5,7 4,8 5,8 10,7 11,7 10,8 11,8', '6,11 7,11 8,11 9,11 5,12 10,12'],
   wink: ['4,7 5,7 6,7 10,6 11,6 10,7 11,7', '5,10 6,11 7,11 8,11 9,11 10,10'],
   sleep: ['4,7 5,8 6,7 9,7 10,8 11,7', '7,11 8,11'],
+  blink: ['4,7 5,7 10,7 11,7', '5,10 6,11 7,11 8,11 9,11 10,10'],
 };
 const imgs = {};
 const image = src => imgs[src] ||= new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 export const loadTex = id => image(TEX[id] || '');
 export function mascot(mood = 'happy', cls = '') {
   const c = h('canvas.px.mascot', { width: 16, height: 18, class: cls });
-  c.face = m => { const off = m === 'sad' || m === 'sleep'; c.classList.toggle('off', off); return loadTex(off ? 'redstone_lamp' : 'redstone_lamp_on').then(img => {
+  c.face = m => { const off = m === 'sad' || m === 'sleep'; c.mood = m; c.classList.toggle('off', off); return loadTex(off ? 'redstone_lamp' : 'redstone_lamp_on').then(img => {
+    if (c.mood !== m) return; // já mudou de cara
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 16, 18);
     g.fillStyle = '#4a2a1d'; g.fillRect(4, 16, 3, 2); g.fillRect(9, 16, 3, 2);
     if (img) g.drawImage(img, 0, 0, 16, 16, 0, 0, 16, 16);
@@ -63,11 +66,15 @@ export function mascot(mood = 'happy', cls = '') {
     const [eyes, mouth] = FACES[m];
     g.fillStyle = off ? '#1c0d08' : '#3c1a0c';
     for (const p of [...eyes.split(' '), ...mouth.split(' ')]) { const [x, y] = p.split(','); g.fillRect(+x, +y, 1, 1); }
-    if (!off) { g.fillStyle = '#fff'; for (const p of m === 'wink' ? ['10,6'] : [eyes.split(' ')[0], eyes.split(' ')[eyes.split(' ').length / 2]]) { const [x, y] = p.split(','); g.fillRect(+x, +y, 1, 1); } }
+    if (!off) { g.fillStyle = '#fff'; for (const p of m === 'blink' ? [] : m === 'wink' ? ['10,6'] : [eyes.split(' ')[0], eyes.split(' ')[eyes.split(' ').length / 2]]) { const [x, y] = p.split(','); g.fillRect(+x, +y, 1, 1); } }
   }); };
+  c.react = (ok, m = ok ? 'wow' : 'sad') => { c.classList.remove('joy', 'sigh'); void c.offsetWidth; c.classList.add(ok ? 'joy' : 'sigh'); return c.face(m); }; // acende e pula, ou apaga e balança
   c.face(mood);
   return c;
 }
+setInterval(() => { // a Lumi parada pisca de vez em quando
+  if (!document.hidden && !still()) document.querySelectorAll('.buddy .mascot,.hello .mascot').forEach(c => { if (c.mood === 'happy') { c.face('blink'); setTimeout(() => c.mood === 'blink' && c.face('happy'), 130); } });
+}, 4000);
 
 // ---------- mundo: blocos reais na escala da trilha (9 colunas) ----------
 export const THEME = { // textura base, salpicos [textura, chance], véu, piso, cor média
@@ -98,6 +105,8 @@ export function world(el, theme, rows = 12, floor = false) {
   wall((floor ? '+' : '') + theme, rows).then(u => el.style.setProperty('--wall', u));
   return el;
 }
+const LIT = { redstone_lamp: 'redstone_lamp_on', copper_bulb: 'copper_bulb_lit' };
+export const lit = id => LIT[id] || id; // lição concluída: o bloco dela fica aceso
 export const scene = (theme, cls, ...kids) => world(h('div.scene', { class: cls }, kids, h('div.ground')), theme, 4, true);
 
 // ---------- telas empilhadas, folhas e avisos ----------
@@ -134,20 +143,22 @@ export function sheet(...kids) {
   return s;
 }
 export function toast(...kids) { // toast(5000, ...) fica mais tempo na tela
-  const ms = typeof kids[0] === 'number' ? kids.shift() : 2200;
-  document.querySelector('.toast')?.remove();
+  const ms = typeof kids[0] === 'number' ? kids.shift() : 2200, old = document.querySelector('.toast');
+  if (old?.querySelector('button') && !kids.some(k => k?.tagName === 'BUTTON')) return void setTimeout(toast, 400, ms, ...kids); // há um "Desfazer" na tela: espera ele sair
+  old?.remove();
   const t = h('div.toast', { role: 'status' }, kids);
   document.body.append(t); t.addEventListener('click', () => t.remove()); setTimeout(() => t.classList.add('leave'), ms); setTimeout(() => t.remove(), ms + 300);
 }
-export function confetti(host) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+export function confetti(host, bursts = 1) { // bursts: quantos estouros, um depois do outro
+  if (still()) return;
   const c = h('canvas.confetti'), g = c.getContext('2d'); host.append(c);
   const W = c.width = host.clientWidth, H = c.height = host.clientHeight, cols = ['#ff2a12', '#d8281e', '#ffc531', '#58c93b', '#5bb8f5'];
-  const ps = Array.from({ length: 90 }, (_, i) => ({ x: W / 2 + (Math.random() - .5) * 60, y: H * .38, vx: (Math.random() - .5) * 11, vy: -Math.random() * 11 - 3, s: 5 + (i % 3) * 3, c: cols[i % 5] }));
-  let n = 0;
-  (function f() {
+  const at = [[.5, .38], [.22, .3], [.8, .26]].slice(0, bursts), ps = at.flatMap(([x, y], b) => Array.from({ length: b ? 55 : 90 }, (_, i) => ({ t: b * 26, x: W * x + (Math.random() - .5) * 60, y: H * y, vx: (Math.random() - .5) * 11, vy: -Math.random() * 11 - 3, s: 5 + (i % 3) * 3, c: cols[i % 5] })));
+  let n = 0, was = 0;
+  requestAnimationFrame(function f(now) { // k: quadros de 60 Hz que passaram. Em tela de 120 Hz não corre em dobro
+    const k = was ? Math.min(3, (now - was) * .06) : 1; was = now; n += k;
     g.clearRect(0, 0, W, H);
-    for (const p of ps) { p.x += p.vx; p.y += p.vy; p.vy += .32; p.vx *= .985; g.fillStyle = p.c; g.fillRect(p.x | 0, p.y | 0, p.s, p.s); }
-    if (++n < 170 && c.isConnected) requestAnimationFrame(f); else c.remove();
-  })();
+    for (const p of ps) if (n > p.t) { p.x += p.vx * k; p.y += p.vy * k; p.vy += .32 * k; p.vx *= .985 ** k; g.fillStyle = p.c; g.fillRect(p.x | 0, p.y | 0, p.s, p.s); }
+    if (n < 170 + at.length * 26 && c.isConnected) requestAnimationFrame(f); else c.remove();
+  });
 }

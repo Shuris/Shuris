@@ -1,10 +1,10 @@
 import { UNITS } from '../content/lessons.js';
 import { S, save, strength } from '../store.js';
-import { h, icon, btn, mascot, loadTex, toast, THEME, rnd } from '../ui.js';
+import { h, icon, btn, mascot, loadTex, toast, THEME, rnd, lit, still, confetti, topScreen } from '../ui.js';
+import { play } from '../sound.js';
 import { openLesson, review } from './lesson.js';
 
 const COLS = 9, ZIG = [4, 6, 4, 2];
-const LIT = { redstone_lamp: 'redstone_lamp_on', copper_bulb: 'copper_bulb_lit' }; // concluiu, acendeu
 export const ALL = UNITS.flatMap((u, i) => u.lessons.map((l, j) => ({ ...l, unit: i, n: j, of: u.lessons.length })));
 { const i = ALL.findIndex(l => l.id === S.skipTo); if (i > 0) S.skip = i; } // a trilha pode ter ganhado lições desde que a pessoa pulou
 // Força do sinal da lição (15 a 1): quanto dela a pessoa ainda deve lembrar
@@ -39,11 +39,11 @@ function plan(u, i) {
   const rows = top + u.lessons.length * 3;
   return { spots, rows, pts: [[4, -1], ...spots, [4, rows]] };
 }
-async function paint(cv, u, i, p, reach) {
+async function paint(cv, u, i, p, reach) { // devolve light(j): as casas do trecho j, na ordem do sinal, cada uma com on() para acender
   const g = cv.getContext('2d'), [base, ores, veil] = THEME[u.theme];
   const [bg, prev, grass, w] = await Promise.all([loadTex(base), i ? loadTex(THEME[UNITS[i - 1].theme][0]) : null, loadTex('grass_block_side'), wires()]);
   const ore = await Promise.all(ores.map(async ([n, c]) => [await loadTex(n), c]));
-  const deco = i ? [] : await Promise.all(['short_grass', 'poppy', 'short_grass', 'dandelion'].map(loadTex));
+  const deco = i ? [] : await Promise.all(['short_grass', 'poppy', 'redstone_torch', 'short_grass', 'dandelion'].map(loadTex));
   g.imageSmoothingEnabled = false;
   const put = (img, x, y) => img && g.drawImage(img, 0, 0, 16, 16, x * 16, y * 16, 16, 16);
   const first = i ? 0 : 4;
@@ -57,7 +57,7 @@ async function paint(cv, u, i, p, reach) {
     put(img, x, y);
     if (i || y > first) { g.fillStyle = `rgba(20,8,12,${veil + (rnd(r * 91) - .5) * .07})`; g.fillRect(x * 16, y * 16, 16, 16); }
   }
-  [[0, 0], [1, 1], [7, 2], [8, 3]].forEach(([x, d]) => put(deco[d], x, first - 1));
+  [0, 1, 4, 7, 8].forEach((x, d) => put(deco[d], x, first - 1)); // a tocha é a fonte: o sinal da trilha inteira sai dela
   // fios: cada trecho liga dois pontos; aceso até onde você chegou
   const cells = new Map();
   p.pts.slice(1).forEach((pt, j) => {
@@ -68,8 +68,7 @@ async function paint(cv, u, i, p, reach) {
       cell.lit ||= lit; cells.set(key, cell);
     });
   });
-  for (const { c, r, dirs, lit } of cells.values()) {
-    if (r < 0 || (!i && r < first)) continue;
+  const inside = r => r >= first && r < p.rows, draw = ({ c, r, dirs }, lit) => {
     const X = c * 16, Y = r * 16, [dot, l0, l1] = lit ? w.on : w.off;
     if (lit) { const gr = g.createRadialGradient(X + 8, Y + 8, 1, X + 8, Y + 8, 14); gr.addColorStop(0, 'rgba(255,60,20,.42)'); gr.addColorStop(1, 'rgba(255,60,20,0)'); g.fillStyle = gr; g.fillRect(X - 8, Y - 8, 32, 32); }
     const straight = (dirs.has(0) && dirs.has(2)) || (dirs.has(1) && dirs.has(3));
@@ -78,11 +77,17 @@ async function paint(cv, u, i, p, reach) {
       g.save(); g.translate(X + 8, Y + 8); g.rotate(d * Math.PI / 2);
       g.drawImage(d % 2 ? l1 : l0, 0, 0, 16, 8, -8, -8, 16, 8); g.restore();
     }
-  }
+  };
+  for (const x of cells.values()) if (inside(x.r)) draw(x, x.lit);
+  return j => route(p.pts[j], p.pts[j + 1]).filter(([, r]) => inside(r)).map(([c, r]) => ({ c, r, on: () => draw(cells.get(c + ',' + r), true) }));
 }
 
+let seen = null; // até onde o fio estava aceso da última vez
 export function trail() {
-  const root = h('div.trail'), cur = currentIndex();
+  const root = h('div.trail'), cur = currentIndex(), to = cur < 0 ? ALL.length : cur;
+  const run = seen === to - 1 && !!S.done[ALL[seen].id] && !still(), last = run ? seen : to; // run: acabou de terminar uma lição nova
+  let first = seen !== to; seen = to; // nada mudou (praticou, renovou, fechou no meio): a trilha fica onde a pessoa estava
+  const secs = [], lights = [];
   let idx = 0, bubble = null;
   const closeBubble = () => { bubble?.remove(); bubble = null; };
   root.addEventListener('click', closeBubble);
@@ -102,33 +107,55 @@ export function trail() {
   UNITS.forEach((u, i) => {
     const p = plan(u, i), start = idx;
     // quantos trechos acesos nesta unidade
-    const last = cur < 0 ? ALL.length : cur;
     const reach = last < start ? -1 : last >= start + u.lessons.length ? 99 : last - start;
     const cv = h('canvas.px', { width: COLS * 16, height: p.rows * 16, 'aria-hidden': 'true' });
     const sec = h('section.unit', { class: 'u-' + u.theme, style: `--rows:${p.rows}` }, cv);
-    paint(cv, u, i, p, reach);
+    lights.push(paint(cv, u, i, p, reach)); secs.push(sec);
     if (i === 0) sec.prepend(h('div.sun'), h('div.cloud.c1'), h('div.cloud.c2'), h('div.cloud.c3'));
     sec.append(h('header.banner', {}, h('div', {}, h('small', {}, `Unidade ${i + 1}`), h('h2', {}, u.name)), icon(u.icon)));
     u.lessons.forEach((l, j) => {
       const n = idx++, done = !!S.done[l.id], isCur = n === cur, [c, r] = p.spots[j];
       const state = isCur ? 'cur' : done ? 'done' : open(n) ? 'open' : 'lock';
-      const node = h('button.node', { type: 'button', class: state, style: `--c:${c};--r:${r}`, 'aria-label': `${l.title}, ${{ cur: 'atual', done: 'concluída', open: 'liberada', lock: 'bloqueada' }[state]}`, onclick: e => { e.stopPropagation(); showBubble(sec, n, node); } }, icon(done && LIT[l.icon] || l.icon));
+      const node = h('button.node', { type: 'button', class: state + (run && isCur ? ' wait' : run && n === last ? ' fresh' : ''), style: `--c:${c};--r:${r}`, 'aria-label': `${l.title}, ${{ cur: 'atual', done: 'concluída', open: 'liberada', lock: 'bloqueada' }[state]}`, onclick: e => { e.stopPropagation(); showBubble(sec, n, node); } }, icon(done ? lit(l.icon) : l.icon));
       if (done) node.style.setProperty('--m', force(l) / 15); // brilho = força da memória
       sec.append(node);
       if (isCur) {
         node.dataset.current = '';
-        sec.append(h('div.start', { style: `--c:${c};--r:${r}`, onclick: e => { e.stopPropagation(); showBubble(sec, n, node); } }, S.lessons ? 'Continuar' : 'Começar'),
-          h('div.buddy', { style: `--c:${c > 4 ? c - 2.6 : c + 2.6};--r:${r}` }, mascot('happy')));
+        sec.append(h('div.start', { class: run ? 'wait' : '', style: `--c:${c};--r:${r}`, onclick: e => { e.stopPropagation(); showBubble(sec, n, node); } }, S.lessons ? 'Continuar' : 'Começar'),
+          h('div.buddy', { style: `--c:${c > 4 ? c - 2.6 : c + 2.6};--r:${r}` }, mascot(run ? 'sleep' : 'happy')));
       }
     });
     root.append(sec);
   });
   // fim: o fio chega até a Lumi, que dorme apagada e acende quando tudo termina
   const all = cur < 0, end = h('canvas.px', { width: COLS * 16, height: 13 * 16, 'aria-hidden': 'true' });
-  paint(end, { theme: 'portal' }, UNITS.length, { rows: 13, pts: [[4, -1], [4, 1]] }, all ? 99 : -1);
-  root.append(h('section.finish', {}, end, mascot(all ? 'wow' : 'sleep', all ? 'huge' : 'big'), h('h2', {}, all ? 'Mestre da redstone!' : 'O fim da trilha'), h('p', {}, all ? 'Você terminou tudo. Bora revisar?' : 'Chegue até aqui para virar mestre.'),
-    all ? btn('Revisar', () => review(refresh), 'gold') : null));
+  lights.push(paint(end, { theme: 'portal' }, UNITS.length, { rows: 13, pts: [[4, -1], [4, 1]] }, all && !run ? 99 : -1));
+  secs.push(h('section.finish', {}, end, mascot(all && !run ? 'wow' : 'sleep', all ? 'huge' : 'big'), h('h2', {}, all ? 'Mestre da redstone!' : 'O fim da trilha'), h('p', {}, all ? 'Você terminou tudo. Bora revisar?' : 'Chegue até aqui para virar mestre.'),
+    all ? btn('Revisar', () => review(refresh), 'gold') : null)); root.append(secs[UNITS.length]);
   function refresh() { root.dispatchEvent(new CustomEvent('refresh', { bubbles: true })); }
-  root.focusCurrent = () => root.querySelector('[data-current]')?.scrollIntoView({ block: 'center' });
+  const goal = () => root.querySelector('[data-current]') || root.querySelector('.finish');
+  // o bloco da lição terminada fica dourado, o sinal anda casa por casa e liga a próxima. Tudo já pode ser tocado
+  async function carry() {
+    const a = ALL[last], old = root.querySelector('.fresh'), parts = a.n + 1 < a.of ? [[a.unit, a.n + 1]] : [[a.unit, a.of], [a.unit + 1, 0]], t0 = 380, dt = 70;
+    old.scrollIntoView({ block: 'center' });
+    const cells = (await Promise.all(parts.map(async ([i, j]) => (await lights[i])(j).map(x => ({ ...x, sec: secs[i] }))))).flat(), here = () => root.isConnected && !topScreen(); // saiu da trilha: o resto segue calado
+    setTimeout(() => { old.classList.remove('fresh'); old.classList.add('land'); }, 220);
+    setTimeout(() => goal().scrollIntoView({ block: 'center', behavior: 'smooth' }), t0);
+    cells.forEach((x, n) => setTimeout(() => {
+      const s = h('i.spark', { style: `--c:${x.c};--r:${x.r}`, onanimationend: () => s.remove() });
+      x.on(); x.sec.append(s); if (n && here()) play('xp', { n: n - 1 });
+    }, t0 + n * dt));
+    setTimeout(() => {
+      const lumi = root.querySelector(all ? '.finish .mascot' : '.buddy .mascot');
+      root.querySelectorAll('.wait').forEach(x => { x.classList.remove('wait'); x.classList.add('land'); });
+      lumi.react(true); if (all) { confetti(secs[UNITS.length], 3); if (here()) play('win'); } else setTimeout(() => lumi.face('happy'), 1300);
+    }, t0 + cells.length * dt);
+  }
+  let pending = run;
+  root.focusCurrent = () => {
+    if (pending) { pending = false; first = true; return carry(); }
+    if (first) goal().scrollIntoView({ block: 'center' });
+    first = true; // a partir daqui é a pessoa voltando à aba ou tocando em Trilha
+  };
   return root;
 }

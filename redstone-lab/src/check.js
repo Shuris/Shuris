@@ -94,6 +94,15 @@ export function runCheck(world, check) {
     const n = at.findIndex((t, i) => i && t <= at[i - 1]);
     return n < 0 ? OK : fail('Precisa ligar um de cada vez.', check.order[n], show);
   }
+  if (check.count) { // contador: cada aperto soma 1 e, cheio, volta ao zero. Casas da maior para a menor
+    const read = () => check.count.map(q => +isOn(look(w, q))), num = a => a.reduce((n, b) => n * 2 + b, 0), top = 2 ** check.count.length;
+    for (let i = 0, n = num(read()); i < top; i++) {
+      drive(w, check.press, 1); w.run(wait); n = (n + 1) % top;
+      const got = read(), at = check.count.find((q, j) => got[j] !== (n >> (got.length - 1 - j) & 1));
+      if (at) return fail(`Era para mostrar ${n}, mas deu ${num(got)}.`, at, { use: check.press, times: i + 1 });
+    }
+    return OK;
+  }
   if (check.press) {
     w.run(wait);
     const state = () => isOn(look(w, check.out)), show = { use: check.press };
