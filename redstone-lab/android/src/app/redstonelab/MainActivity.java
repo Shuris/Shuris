@@ -2,7 +2,10 @@ package app.redstonelab;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -19,12 +22,23 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import org.json.JSONObject;
 
 /** Casca nativa: um WebView com o app inteiro em assets/index.html. Sem lambdas (o dx não aceita com minSdk 24). */
 public class MainActivity extends Activity {
     static final String HOME = "file:///android_asset/index.html";
     static final int SKY = 0xff7cb8ea;
+    static final int SAVE = 1, OPEN = 2; // escolha de arquivo
     private static long lastCrash;
 
     private WebView web;
@@ -33,17 +47,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // o botão de volume mexe no som do app
         paintBars(SKY, SKY, true);
         try {
             web = new WebView(this);
         } catch (RuntimeException e) { // WebView do sistema ausente, desativado ou em atualização
             TextView t = new TextView(this);
-            t.setText("Ative ou atualize o \"Android System WebView\" na Play Store e abra o app de novo.");
+            t.setText("Ative ou atualize o Chrome e o \"Android System WebView\" na Play Store e abra o app de novo.");
             t.setTextSize(18);
             t.setTextColor(0xff2a2326);
             t.setGravity(Gravity.CENTER);
             t.setPadding(64, 64, 64, 64);
-            setContentView(t);
+            Button b = new Button(this);
+            b.setText("Abrir a Play Store");
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { openStore(); }
+            });
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            box.addView(t);
+            box.addView(b, new LinearLayout.LayoutParams(-2, -2));
+            setContentView(box);
             return;
         }
         WebSettings s = web.getSettings();
@@ -57,6 +82,8 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         web.setBackgroundColor(SKY);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setHapticFeedbackEnabled(false); // o toque longo do WebView vibraria sozinho; quem vibra é o Bridge
+        if (Build.VERSION.SDK_INT >= 29) web.setForceDarkAllowed(false);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         web.setWebChromeClient(new WebChromeClient());
@@ -74,7 +101,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (web != null) { web.onPause(); web.pauseTimers(); }
+        if (web != null) {
+            web.evaluateJavascript("window.onHide&&window.onHide()", null); // grava o que estava esperando antes de os timers pararem
+            web.onPause();
+            web.pauseTimers();
+        }
         super.onPause();
     }
 
@@ -115,6 +146,63 @@ public class MainActivity extends Activity {
         if (!isFinishing()) super.onBackPressed();
     }
 
+    private SharedPreferences prefs() { return getSharedPreferences("copia", MODE_PRIVATE); }
+
+    /** Abre a página da loja do app que desenha o WebView neste aparelho (no Android 7 a 9 costuma ser o Chrome). */
+    private void openStore() {
+        String pkg = Build.VERSION.SDK_INT < 29 ? "com.android.chrome" : "com.google.android.webview";
+        try {
+            PackageInfo p = Build.VERSION.SDK_INT >= 26 ? WebView.getCurrentWebViewPackage() : null;
+            if (p != null) pkg = p.packageName;
+        } catch (RuntimeException e) { /* sem WebView ativo: fica o nome padrão */ }
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg))); } catch (RuntimeException e) { /* aparelho sem loja */ }
+    }
+
+    private void pick(Intent i, int code) {
+        try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); }
+        catch (RuntimeException e) { answer(""); } // sem seletor de arquivos
+    }
+
+    @Override
+    protected void onActivityResult(final int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        final Uri file = data == null ? null : data.getData();
+        if (result != RESULT_OK || file == null) return;
+        new Thread(new Runnable() { // o arquivo pode estar no Drive: fora da UI thread
+            @Override public void run() {
+                String text;
+                try { text = code == SAVE ? write(file) : read(file); } catch (IOException | RuntimeException e) { text = ""; }
+                final String t = text;
+                runOnUiThread(new Runnable() { @Override public void run() { answer(t); } });
+            }
+        }).start();
+    }
+
+    private String write(Uri file) throws IOException {
+        OutputStream o = getContentResolver().openOutputStream(file, "wt");
+        if (o == null) throw new IOException();
+        try { o.write(prefs().getString("texto", "").getBytes("UTF-8")); } finally { o.close(); }
+        return null;
+    }
+
+    private String read(Uri file) throws IOException {
+        InputStream in = getContentResolver().openInputStream(file);
+        if (in == null) throw new IOException();
+        try { return readAll(in); } finally { in.close(); }
+    }
+
+    static String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] t = new byte[8192];
+        for (int n; (n = in.read(t)) > 0 && b.size() < 8 << 20; ) b.write(t, 0, n);
+        return b.toString("UTF-8");
+    }
+
+    /** window.onFile no JS: null = cópia salva; "" = não deu; outro texto = conteúdo do arquivo escolhido. */
+    private void answer(String text) {
+        if (web != null) web.evaluateJavascript("window.onFile&&window.onFile(" + (text == null ? "null" : JSONObject.quote(text)) + ")", null);
+    }
+
     @SuppressWarnings("deprecation")
     private void paintBars(int top, int bottom, boolean darkTop) {
         Window w = getWindow();
@@ -146,6 +234,34 @@ public class MainActivity extends Activity {
 
     /** window.Android no JS. Chamado fora da UI thread. */
     final class Bridge {
+        /** Progresso em arquivo: já está no disco quando o JS continua. O localStorage do WebView demora 5 s ou mais. */
+        @JavascriptInterface
+        public boolean store(String name, String text) { return Safe.write(getFilesDir(), name, text); }
+
+        @JavascriptInterface
+        public String load(String name) { return Safe.read(getFilesDir(), name); }
+
+        /** Cópia do progresso num arquivo escolhido pela pessoa. A resposta chega em window.onFile. */
+        @JavascriptInterface
+        public void exportFile(String text) {
+            prefs().edit().putString("texto", text).commit(); // sobrevive se o app for morto enquanto a pessoa escolhe a pasta
+            runOnUiThread(new Runnable() {
+                @Override public void run() { pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "redstone-lab.txt"), SAVE); }
+            });
+        }
+
+        @JavascriptInterface
+        public void importFile() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), OPEN); }
+            });
+        }
+
+        @JavascriptInterface
+        public void openPlayStore() {
+            runOnUiThread(new Runnable() { @Override public void run() { openStore(); } });
+        }
+
         /** Cores "#rrggbb". O último valor vale para o topo; embaixo os ícones seguem o brilho da cor. */
         @JavascriptInterface
         public void bars(String top, String bottom, final boolean darkIcons) {
@@ -174,15 +290,22 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
 
-        @JavascriptInterface
-        public void share(final String text) {
-            runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
-                    try { startActivity(Intent.createChooser(i, null)); } catch (RuntimeException e) { /* sem app para receber */ }
-                }
-            });
+    static final class Safe {
+        private static File at(File dir, String name) { return new File(dir, "safe_" + name.replaceAll("[^A-Za-z0-9]", "_")); }
+
+        static synchronized boolean write(File dir, String name, String text) {
+            File to = at(dir, name), tmp = new File(dir, to.getName() + ".tmp");
+            try (FileOutputStream o = new FileOutputStream(tmp)) {
+                o.write(text.getBytes("UTF-8"));
+                o.getFD().sync();
+            } catch (IOException e) { return false; }
+            return tmp.renameTo(to); // troca de uma vez: nunca fica pela metade
+        }
+
+        static synchronized String read(File dir, String name) {
+            try (FileInputStream i = new FileInputStream(at(dir, name))) { return readAll(i); } catch (IOException e) { return null; }
         }
     }
 

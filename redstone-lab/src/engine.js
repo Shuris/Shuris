@@ -11,9 +11,10 @@ const EDGE = Object.freeze({ t: 'edge' });
 
 const CONDUCT = new Set(['solid', 'ground', 'obsidian', 'dirt', 'lamp', 'target', 'barrel', 'note', 'disp', 'slime']);
 const FULL = new Set([...CONDUCT, 'glass', 'rblock', 'obs', 'bulb']);
-const FRAGILE = new Set(['wire', 'torch', 'rep', 'comp', 'lever', 'button', 'plate', 'cane', 'door']);
-const STUCK = new Set(['ground', 'edge', 'obsidian', 'barrel', 'disp', 'head', 'moving', 'water']);
+const FRAGILE = new Set(['wire', 'torch', 'rep', 'comp', 'lever', 'button', 'plate', 'cane', 'door', 'water']);
+const STUCK = new Set(['ground', 'edge', 'obsidian', 'barrel', 'disp', 'head', 'moving']);
 const SOURCE = new Set(['lever', 'button', 'plate', 'torch', 'rblock', 'target', 'comp']);
+const USERS = new Set(['lamp', 'bulb', 'note', 'disp', 'door', 'piston']);
 export const isConductor = b => CONDUCT.has(b.t);
 const isDiode = b => b.t === 'rep' || b.t === 'comp';
 export const PUSH_LIMIT = 12;
@@ -24,6 +25,9 @@ function sturdy(b, face) {
   if (b.t === 'head') return face === b.f;
   return false;
 }
+
+// topo com apoio só no centro: pistão deitado estendido ou recolhendo (vale para tocha e placa)
+const midTop = b => b.f > 1 && ((b.t === 'piston' && b.ext) || (b.t === 'moving' && !!b.src && !b.ext));
 
 export class World {
   constructor(w = 16, h = 10, d = 16) {
@@ -102,8 +106,9 @@ export class World {
     const b = this.get(k);
     if (b.t === 'wire') return b.p;
     if (b.t === 'comp') return b.on ? b.out : 0;
-    if (isConductor(b)) return this.strongInto(k);
-    return this.weak(b, 0) || (b.on ? 15 : 0);
+    const s = Math.max(b.p || 0, isConductor(b) ? this.strongInto(k) : 0);
+    if (USERS.has(b.t)) return Math.max(s, this.best(k)) || (b.on || b.ext ? 15 : 0); // quem usa energia mostra a que recebe
+    return s || this.weak(b, 0) || (b.on ? 15 : 0);
   }
 
   // ---------- pó ----------
@@ -237,8 +242,9 @@ export class World {
   survives(k, b) {
     const below = this.get(this.nb(k, 0));
     switch (b.t) {
-      case 'wire': case 'rep': case 'comp': case 'plate': return sturdy(below, 1);
-      case 'lever': case 'button': case 'torch': return sturdy(this.get(this.nb(k, b.a)), opp(b.a));
+      case 'wire': case 'rep': case 'comp': return sturdy(below, 1);
+      case 'plate': return sturdy(below, 1) || midTop(below);
+      case 'lever': case 'button': case 'torch': return sturdy(this.get(this.nb(k, b.a)), opp(b.a)) || (b.t === 'torch' && !b.a && midTop(below));
       case 'cane': return below.t === 'cane' || below.t === 'dirt' || below.t === 'ground';
       case 'door': return b.h ? below.t === 'door' && !below.h : sturdy(below, 1) && this.get(this.nb(k, 1)).t === 'door';
     }
@@ -302,6 +308,7 @@ export class World {
         return;
       }
       case 'piston': return this.checkPiston(k, b);
+      case 'head': { const q = this.nb(k, opp(b.f)); if (this.get(q).t === 'piston') this.push([q]); return; } // a cabeça repassa à base
     }
   }
   playNote(k, b) {
@@ -377,9 +384,8 @@ export class World {
         const fed = this.torchFed(k, b);
         const log = (this.burn.get(k) || []).filter(t => this.time - t <= 60);
         if (b.on && fed) {
-          this.state(k, { ...b, on: false }); log.push(this.time);
-          if (log.length >= 8) { this.fx.push({ e: 'burn', k }); this.schedule(k, 160); }
-          this.burn.set(k, log); this.updateWide(k);
+          this.state(k, { ...b, on: false }); log.push(this.time); this.burn.set(k, log); this.updateWide(k);
+          if (log.length >= 8) { this.fx.push({ e: 'burn', k }); this.schedule(k, 160); } // em curto direto já há um tick marcado: só religa com atualização
         } else if (!b.on && !fed && log.length < 8) { this.state(k, { ...b, on: true }); this.updateWide(k); }
         return;
       }
@@ -485,21 +491,21 @@ export class World {
     for (const p of r.kill.reverse()) { this.fx.push({ e: 'pop', k: p, b: this.get(p) }); this.killCell(p); touched.add(p); }
     const carried = r.push.map(p => [p, this.get(p)]);
     for (const [p] of carried) { this.unschedule(p); this.put(p, AIR); touched.add(p); }
-    for (const [p, s] of carried) {
+    for (const [p, s] of carried.reverse()) { // na Java o último empurrado chega primeiro
       const q = this.nb(p, dir);
       this.put(q, { t: 'moving', b: s, f: dir, ext: extend, at: this.time }); this.moving.add(q); touched.add(q);
     }
     if (extend) {
       this.put(h, { t: 'moving', b: { t: 'head', f, sticky: piston.sticky }, f, ext: true, src: true, at: this.time }); this.moving.add(h); touched.add(h);
-      this.put(k, { ...piston, ext: true }); touched.add(k);
     } else touched.add(h);
     for (const p of touched) this.shapes(p);
     for (const p of touched) this.reshape(p);
     const all = new Set(); // vizinhos do que saiu do lugar, da cabeça e da base
-    for (const p of [...r.kill, ...r.push, h, k]) for (const q of this.around(p)) all.add(q);
+    for (const p of [...r.kill, ...r.push.slice().reverse(), h]) for (const q of this.around(p)) all.add(q);
     this.push([...all]);
     for (const [p, s] of dead) this.reach(p, s);
     for (const [p, s] of carried) if (this.analogOf(s) != null) this.analog(p);
+    if (extend) { this.put(k, { ...piston, ext: true }); this.shapes(k); this.update(k); } // só agora: quem cortou a própria energia recolhe depois
     return true;
   }
   killCell(p) {
@@ -513,7 +519,7 @@ export class World {
     if (m.t !== 'moving') return;
     let b = m.b;
     const wasOn = b.t === 'obs' && b.on;
-    if (wasOn) b = { ...b, on: false };
+    if (wasOn) b = { ...b, on: false }; else if (b.t === 'target' && b.p) b = { ...b, p: 0 };
     this.put(k, b);
     this.shapes(k); this.reshape(k);
     if (wasOn) this.updateFront(k, opp(b.f)); else if (b.t === 'obs') this.schedule(k, 2);
@@ -577,10 +583,10 @@ export class World {
       case 'button': case 'plate':
         if (b.on) return false;
         this.state(k, { ...b, on: true }); this.fx.push({ e: 'click', k }); this.updateHeld(k, b); this.schedule(k, 20); return true;
-      case 'target': this.state(k, { ...b, p: 15 }); this.fx.push({ e: 'click', k }); this.update(k); this.schedule(k, 20); return true;
-      case 'rep': this.state(k, { ...b, d: b.d % 4 + 1 }); this.fx.push({ e: 'click', k }); return true;
-      case 'comp': this.state(k, { ...b, sub: !b.sub }); this.fx.push({ e: 'click', k }); this.runTick(k); return true;
-      case 'note': { const n = { ...b, n: ((b.n || 0) + 1) % 25 }; this.state(k, n); this.playNote(k, n); return true; }
+      case 'target': if (b.p) return false; this.state(k, { ...b, p: 15 }); this.fx.push({ e: 'click', k }); this.update(k); this.schedule(k, 20); return true;
+      case 'rep': this.state(k, { ...b, d: b.d % 4 + 1 }); this.updateFront(k, b.f); this.update(k); this.fx.push({ e: 'click', k }); return true;
+      case 'comp': this.state(k, { ...b, sub: !b.sub }); this.fx.push({ e: 'click', k }); this.runTick(k); this.updateFront(k, b.f); return true;
+      case 'note': { const n = { ...b, n: ((b.n || 0) + 1) % 25 }; this.state(k, n); this.update(k); this.playNote(k, n); return true; }
       case 'barrel': this.put(k, { ...b, n: ((b.n || 0) + 1) % 16 }); this.fx.push({ e: 'click', k }); this.analog(k); return true;
       case 'wire': {
         if (this.links(k).some(v => v)) return false;
@@ -623,7 +629,7 @@ export class World {
     const b = this.get(k);
     let n = null;
     if (['rep', 'comp', 'door'].includes(b.t)) n = { ...b, f: cw(b.f) };
-    else if ((b.t === 'piston' && !b.ext) || b.t === 'obs' || b.t === 'disp') n = { ...b, f: [1, 2, 5, 0, 3, 4][b.f] }; // baixo→cima→N→L→S→O→baixo
+    else if ((b.t === 'piston' && !b.ext) || b.t === 'obs' || b.t === 'disp') n = { ...b, f: [1, 2, 5, 4, 0, 3][b.f] }; // baixo→cima→N→L→S→O→baixo
     else if ((b.t === 'lever' || b.t === 'button') && b.a < 2) n = { ...b, f: cw(b.f ?? 2) };
     if (!n) return false;
     if (b.t === 'lever' || b.t === 'button') { this.state(k, n); return true; }

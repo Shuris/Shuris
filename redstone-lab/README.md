@@ -17,12 +17,12 @@ node build.mjs
 android/build-apk.sh       # dist/redstone-lab.apk
 ```
 
-O APK usa `aapt`, `dalvik-exchange`, `zipalign` e `apksigner` (pacotes do Ubuntu). Para atualizar o app sem desinstalar, use sempre a mesma keystore (`KEYSTORE=...`) e aumente `VERSION_CODE`.
+O APK usa `aapt`, `dalvik-exchange`, `zipalign` e `apksigner` (pacotes do Ubuntu). Para atualizar o app sem desinstalar, use sempre a mesma keystore (`KEYSTORE=...`) e aumente `VERSION_CODE`. O script recusa assinar com outra chave (`android/cert.sha256`).
 
 ## Testar
 
 ```sh
-npm test                   # motor, lições, projetos, blocos e visualizador
+npm test                   # motor, conteúdo, progresso salvo, sons e telas (as telas precisam do Playwright)
 node tools/e2e.mjs         # joga todas as lições pela interface
 ```
 

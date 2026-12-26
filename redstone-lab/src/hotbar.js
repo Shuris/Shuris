@@ -27,7 +27,31 @@ export class Piece {
     return b;
   }
 }
-export function slot(piece, { onpick, on, stage } = {}) {
+// Puxar fio: com o pó escolhido, arrastar a partir de um fio (ou de quem dá sinal) põe pó casa a casa
+const ENDS = new Set(['wire', 'lever', 'button', 'plate', 'torch', 'rep', 'comp', 'rblock', 'obs']);
+const walk = (w, a, b) => { // células vizinhas, sem diagonal, de a até b (na mesma camada)
+  let [x, y, z] = w.xyz(a); const [X, Y, Z] = w.xyz(b), out = []; if (y !== Y) return [b];
+  while (x !== X || z !== Z) { if (Math.abs(X - x) >= Math.abs(Z - z)) x += Math.sign(X - x); else z += Math.sign(Z - z); out.push(w.key(x, y, z)); }
+  return out;
+};
+export function puller({ stage, piece, snap, done, mark = {} }) { // piece(): a peça de pó, se estiver escolhida; snap(): guarda o desfazer; done(): pôs algum
+  let end = -1, stroke = false;
+  return {
+    onPull: hit => { if (!piece() || !hit || hit.k < 0 || !ENDS.has(stage().world.get(hit.k).t)) return false; end = hit.k; stroke = false; return true; },
+    onPath: hit => {
+      const st = stage(), w = st.world, p = piece(); if (!hit || !p) return;
+      const to = hit.k >= 0 && w.get(hit.k).t === 'wire' ? hit.k : hit.face === 1 ? hit.near : -1; if (to < 0 || to === end) return;
+      let put = 0;
+      for (const k of walk(w, end, to)) {
+        if (w.get(k).t === 'air') { const nb = { ...p.make(1, 2), ...mark }; if (!w.canPlace(k, nb)) break; if (!stroke) { snap(); stroke = true; } w.place(k, nb); put++; } else if (w.get(k).t !== 'wire') break;
+        end = k;
+      }
+      if (put) { play('place'); buzz('tick'); st.flush(); done(); }
+    },
+  };
+}
+// head: direção fixa de referência (lições); sem ela, a peça acompanha a câmera (simulador)
+export function slot(piece, { onpick, on, stage, head } = {}) {
   const el = h('button.slot', { type: 'button', 'aria-label': piece.name, onclick: () => { buzz(); play('tap'); onpick(piece, el); } }, icon(piece.id));
   const arrow = piece.turns ? h('span.arrow', {}, svg('up')) : null;
   if (arrow) el.append(arrow);
@@ -37,7 +61,7 @@ export function slot(piece, { onpick, on, stage } = {}) {
     if (!arrow) return;
     const v = stage?.view, vert = piece.rel > 3; // a seta mostra a direção real na tela
     arrow.classList.toggle('vert', vert);
-    arrow.firstChild.style.transform = `rotate(${vert ? (piece.rel === 5 ? 180 : 0) : v ? BEARING[relToDir(piece.rel, v.heading())] + v.goal.az : piece.rel * 90}deg)`;
+    arrow.firstChild.style.transform = `rotate(${vert ? (piece.rel === 5 ? 180 : 0) : v ? BEARING[relToDir(piece.rel, head ?? v.heading())] + v.goal.az : piece.rel * 90}deg)`;
   };
   el.refresh(on);
   return el;

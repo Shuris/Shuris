@@ -104,12 +104,11 @@ test('tocha: 2gt para apagar e para acender', () => {
   const w = load(['l S t>']); use(w, 0, 0, 0); w.run(4); eq(G(w, 2, 0, 0).on, true); // alavanca no chão não energiza o bloco ao lado
   const v = load(['l d S t>']); use(v, 0, 0, 0); eq(trace(v, 4, v => G(v, 3, 0, 0).on), '1000'); use(v, 0, 0, 0); eq(trace(v, 4, v => G(v, 3, 0, 0).on), '0111');
 });
-test('tocha em curto queima na 8ª apagada, descansa 160gt e volta', () => {
-  const w = load(['d d d d / d . . d / d d S t>']); w.run(200); // alinha com o fim de um descanso qualquer
-  const burn = [], on = [];
-  for (let i = 0; i < 600; i++) { w.tick(); for (const f of w.fx.splice(0)) if (f.e === 'burn') burn.push(i); on.push(+G(w, 3, 0, 2).on); }
-  assert.ok(burn.length >= 2, 'queimou ' + burn.length); assert.ok(burn[1] - burn[0] >= 160 && burn[1] - burn[0] < 220, String(burn));
-  assert.match(on.join(''), /(1100){6}/); assert.match(on.join(''), /0{150,}1/);
+test('tocha em curto direto queima na 8ª apagada e só religa com atualização ao lado', () => {
+  const w = load(['l<+ S t> L', '. d S .'], { pad: 1 }); use(w, 0, 0, 0); const on = []; let burn = 0;
+  for (let i = 0; i < 600; i++) { w.tick(); for (const f of w.fx.splice(0)) if (f.e === 'burn') burn++; on.push(+G(w, 2, 0, 0).on); }
+  eq(burn, 1); assert.match(on.join(''), /(1100){7}/); assert.match(on.join(''), /0{500,}$/);
+  put(w, 2, 0, 1, 'S'); assert.match(trace(w, 20, w => G(w, 2, 0, 0).on), /1/);
 });
 
 // ---------- pistões ----------
@@ -242,7 +241,7 @@ test('salvar no meio do movimento e reabrir', () => {
     const w = load(['l A> S . .']); use(w, 0, 0, 0); if (back) { w.run(6); use(w, 0, 0, 0); } w.run(n);
     const v = unpack(pack(w)); v.run(8); w.run(8); eq(pack(v).length, pack(w).length); assert.deepEqual(new Map([...v.cells].map(([k, b]) => [k, b.t])), new Map([...w.cells].map(([k, b]) => [k, b.t])));
   }
-  const b = load(['b L']); use(b, 0, 0, 0); const v = unpack(pack(b)); v.run(10); eq(v.at(...v.xyz(K(b, 1, 0, 0))).on, false); // botão salvo apertado solta
+  const b = load(['b L']); use(b, 0, 0, 0); const v = unpack(pack(b)); v.run(30); eq(v.at(...v.xyz(K(b, 1, 0, 0))).on, false); // botão salvo apertado solta
 });
 test('memória sobrevive a salvar: repetidor travado', () => {
   const w = load(['. l . / . d . / . rv . / l r> L']); use(w, 0, 0, 3); w.run(4); use(w, 1, 0, 0); w.run(4); use(w, 0, 0, 3); w.run(8);
@@ -252,3 +251,20 @@ test('clone é independente e igual', () => {
   const w = load(['O> . . l A> S . .']); put(w, 1, 0, 0, 'O<'); w.run(7); use(w, 3, 0, 0); w.run(1);
   const c = w.clone(), snap = pack(w); c.run(50); eq(pack(w), snap); assert.deepEqual(c.origin, w.origin); w.run(50); eq(pack(c), pack(w));
 });
+
+// ---------- regressões da revisão ----------
+test('salvar e reabrir não para relógio de observadores', () => {
+  const w = load(['O> . d'], { pad: 1 }); put(w, 1, 0, 0, 'O<'); w.run(41);
+  const v = unpack(pack(w)); v.origin = w.origin; eq(trace(v, 40, v => G(v, 2, 0, 0).p), trace(w, 40, w => G(w, 2, 0, 0).p)); assert.match(trace(v, 40, v => G(v, 2, 0, 0).p), /(1+0+){6,}/);
+});
+test('pistão empurra para dentro da água', () => { const w = load(['l P> S w .']); use(w, 0, 0, 0); w.run(4); eq(G(w, 1, 0, 0).ext, true); eq(G(w, 3, 0, 0).t, 'solid'); });
+test('alvo acertado e empurrado não fica ligado para sempre', () => { const w = load(['l P> T . L']); use(w, 2, 0, 0); use(w, 0, 0, 0); w.run(60); eq(G(w, 3, 0, 0).t, 'target'); eq(G(w, 4, 0, 0).on, false); });
+test('atualização na cabeça chega à base do pistão', () => {
+  const w = load(['A> . . .', '. . . .', '. . . .'], { pad: 1 }); put(w, 0, 2, 0, 'R'); put(w, 0, 0, 1, 'S'); w.run(6); w.remove(K(w, 0, 2, 0)); w.run(6); eq(G(w, 0, 0, 0).ext, true);
+  put(w, 1, 0, 1, 'S'); w.run(6); eq(G(w, 0, 0, 0).ext, false);
+});
+test('aderente + slime + bloco de redstone em cima vira relógio', () => {
+  const w = load(['A> J . . . .', '. . . . . .'], { pad: 1, up: 2 }); put(w, 1, 1, 0, 'R'); put(w, 0, 0, 1, 'S'); assert.match(trace(w, 100, w => G(w, 0, 0, 0).ext), /(1+0+){10,}/);
+});
+test('tocha e placa em pé ficam sobre pistão deitado estendido', () => { for (const t of ['t', 'p']) { const w = load(['l P> . . .', `. ${t} . . .`]); use(w, 0, 0, 0); w.run(5); eq(G(w, 1, 1, 0).t, token(t).t); } });
+test('sinal mostrado: quem usa energia mostra a que recebe', () => { for (const t of ['L', 'E>', 'N', 'U', 'P^']) { const w = load([`l ${t}`], { pad: 1 }); eq(w.level(K(w, 1, 0, 0)), 0); use(w, 0, 0, 0); w.run(3); eq(w.level(K(w, 1, 0, 0)), 15, t); } });

@@ -21,25 +21,25 @@ def own_lamp():
             im.putpixel((x, y), (*c, 255))
     return im
 
-# w = branco do olho, e = pupila, s = sorriso
+# a mesma carinha da Lumi no app (src/ui.js, FACES.wow): e = olho, w = brilho do olho, s = boca
 FACE = ['................', '................', '................', '................',
-        '..wwww....wwww..', '..wwww....wwww..', '..wwee....eeww..', '..wwee....eeww..',
-        '..wwww....wwww..', '................', '...s........s...', '...sss....sss...',
+        '................', '....we....we....', '....ee....ee....', '....ee....ee....',
+        '................', '................', '....ssssssss....', '....ssssssss....',
         '.....ssssss.....', '................', '................', '................']
-GLOW = (0xff, 0xd6, 0x7a)
+GLOW = (255, 226, 150)
 
 def lamp(mono=False):
     if mono: im = Image.new('RGBA', (16, 16), (255, 255, 255, 255))
     elif tex and os.path.exists(tex): # clareia o miolo para a carinha aparecer; a moldura fica como no jogo
         im = Image.open(tex).convert('RGBA').crop((0, 0, 16, 16))
-        for y in range(1, 15):
-            for x in range(1, 15):
-                p = im.getpixel((x, y)); im.putpixel((x, y), (*(int(v * .3 + g * .7) for v, g in zip(p, GLOW)), 255))
+        for y in range(4, 14):
+            for x in range(2, 14):
+                p = im.getpixel((x, y)); im.putpixel((x, y), (*(int(v * .18 + g * .82) for v, g in zip(p, GLOW)), 255))
     else: im = own_lamp()
     for y, row in enumerate(FACE):
         for x, c in enumerate(row):
             if c == '.': continue
-            if mono: im.putpixel((x, y), (255, 255, 255, 255) if c == 'e' else (0, 0, 0, 0))
+            if mono: im.putpixel((x, y), (255, 255, 255, 255) if c == 'w' else (0, 0, 0, 0))
             else: im.putpixel((x, y), SHINE if c == 'w' else DARK)
     return im
 

@@ -1,9 +1,10 @@
 import { Stage, K } from '../stage.js';
-import { Piece, slot } from '../hotbar.js';
+import { Piece, slot, puller } from '../hotbar.js';
 import { load, token } from '../format.js';
-import { runCheck, goalMet } from '../check.js';
-import { S, save, practice, streak } from '../store.js';
-import { h, icon, svg, btn, ibtn, mascot, openScreen, closeScreen, confetti, sheet } from '../ui.js';
+import { runCheck, goalMet, drive } from '../check.js';
+import { S, save, practice, streak, strength, learn } from '../store.js';
+import { h, icon, svg, btn, ibtn, late, mascot, openScreen, closeScreen, confetti, sheet, scene, world as paint, setBars, THEME } from '../ui.js';
+import { THEMES } from '../view.js';
 import { play, buzz } from '../sound.js';
 import { UNITS } from '../content/lessons.js';
 import { award } from './awards.js';
@@ -12,65 +13,94 @@ const CHEER = ['Isso!', 'Mandou bem!', 'Perfeito!', 'Boa!', 'É isso aí!', 'Bri
 const OOPS = ['Quase!', 'Ainda não.', 'Por pouco!'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const USABLE = new Set(['lever', 'button', 'plate', 'target', 'rep', 'comp', 'barrel', 'note', 'cane']);
+const PRESS = new Set(['lever', 'button', 'plate', 'target']), FILL = new Set(['barrel', 'cane']);
+const USABLE = new Set([...PRESS, ...FILL, 'rep', 'comp', 'note']);
+const NORTH = 2; // nas lições a peça tem direção fixa no mundo; a seta gira com a câmera
+const HOW = 'Toque para pôr ou tirar peças';
 
-export function openLesson(l, done) { return run(l.steps, l, UNITS[l.unit].theme, done); }
-export function review(done) {
-  const pool = UNITS.flatMap(u => u.lessons).filter(l => S.done[l.id]).flatMap(l => l.steps.filter(s => s.type !== 'see'));
-  return run(shuffle(pool).slice(0, 8), { id: null, title: 'Revisão', icon: 'clock' }, 'stone', done);
+// Cada passo leva o id da sua memória: lição:posição
+const ids = l => l.steps.map((s, i) => ({ s, id: l.id + ':' + i }));
+export function openLesson(l, done) { return run(ids(l), l, UNITS[l.unit].theme, done); }
+export function review(done) { // os 8 exercícios mais perto de esquecer (ctx = só faz sentido depois do passo anterior)
+  const pool = UNITS.flatMap(u => u.lessons).filter(l => S.done[l.id]).flatMap(ids).filter(x => x.s.type !== 'see' && !x.s.ctx);
+  return run(shuffle(shuffle(pool).sort((a, b) => strength(a.id) - strength(b.id)).slice(0, 8)), { id: null, title: 'Revisão', icon: 'clock' }, 'stone', done);
 }
 
 function run(steps, lesson, theme, done) {
-  const queue = steps.map(s => ({ s, again: false })), total = steps.length;
-  let solved = 0, errors = 0, stage = null, finished = false;
+  const mid = lesson.id && S.mid?.id === lesson.id && S.mid.q.every(([i]) => i < steps.length) ? S.mid : null; // continua de onde parou
+  const queue = mid ? mid.q.map(([i, again]) => ({ ...steps[i], i, again })) : steps.map((x, i) => ({ ...x, i, again: false })), total = steps.length;
+  let solved = mid?.solved || 0, errors = mid?.errors || 0, stage = null, finished = false, combo = 0; // combo: acertos seguidos sobem o tom
   const fill = h('i'), bar = h('div.dust', { role: 'progressbar', 'aria-label': 'Progresso' }, fill);
   const body = h('div.step'), foot = h('div.foot');
   const quit = () => {
-    if (finished || !solved) return closeScreen(scr);
-    const s = sheet(mascot('sad', 'big'), h('h2', {}, 'Sair da lição?'), h('p', {}, 'Você perde o progresso desta lição.'),
+    if (finished || !solved || lesson.id) return closeScreen(scr); // a lição fica guardada no passo atual: sai direto
+    const s = sheet(mascot('sad', 'big'), h('h2', {}, 'Sair da revisão?'), h('p', {}, 'Ela recomeça do zero depois.'),
       btn('Continuar aqui', () => s.close(), 'green'), btn('Sair', () => { s.close(); closeScreen(scr); }, 'ghost'));
   };
   const el = h('div.lesson', {}, h('div.top', {}, ibtn('close', 'Sair', quit), bar), body, foot);
-  const scr = openScreen(el, { bars: ['#ffffff', '#ffffff', true], onclose: () => { stage?.close(); done?.(); } });
+  // a conquista sai aqui para valer também com o botão voltar
+  const scr = openScreen(el, { bars: ['#ffffff', '#ffffff', true], onclose: () => { stage?.close(); if (finished) award(); done?.(); } });
   scr.back = quit;
 
-  const progress = () => { fill.style.width = `${Math.max(4, solved / total * 100)}%`; };
+  const progress = () => { fill.style.width = `${Math.max(4, solved / total * 100)}%`; bar.setAttribute('aria-valuenow', Math.round(solved / total * 100)); };
   function cta(label, fn, on = true, cls = 'green') {
-    const b = btn(label, fn, cls); b.disabled = !on; foot.className = 'foot'; foot.replaceChildren(b); return b;
+    const b = late(btn(label, fn, cls)); b.disabled = !on; foot.className = 'foot'; foot.replaceChildren(b); return b;
   }
-  function verdict(ok, msg, next) {
-    play(ok ? 'good' : 'bad'); buzz(ok ? 'good' : 'bad');
-    foot.className = 'foot say ' + (ok ? 'ok' : 'no');
-    foot.replaceChildren(h('div.said', { role: 'status' }, mascot(ok ? 'wow' : 'sad'), h('div', {}, h('b', {}, ok ? pick(CHEER) : pick(OOPS)), msg ? h('p', {}, msg) : null)),
-      btn('Continuar', next, ok ? 'green' : 'orange'));
+  function verdict(ok, msg, next, title) {
+    combo = ok ? combo + 1 : 0; play(ok ? 'good' : 'bad', { combo: combo - 1 }); buzz(ok ? 'good' : 'bad');
+    foot.className = 'foot say ' + (ok ? 'ok' : 'no'); body.classList.add('told');
+    const lumi = body.querySelector('.hello .mascot'); lumi?.face(ok ? 'wow' : 'sad'); // uma Lumi por vez na tela
+    foot.replaceChildren(h('div.said', { role: 'status' }, lumi ? null : mascot(ok ? 'wow' : 'sad'), h('div', {}, h('b', {}, title || (ok ? pick(CHEER) : pick(OOPS))), msg ? h('p', {}, msg) : null)),
+      late(btn('Continuar', next, ok ? 'green' : 'orange')));
   }
-  function advance(ok) {
+  function advance(ok, sure = ok) { // sure: acertou de primeira? É o que conta para a revisão
     const cur = queue.shift();
-    if (ok) solved++; else { errors++; queue.push({ s: cur.s, again: true }); }
-    progress();
+    if (cur.s.type !== 'see' && !cur.again) learn(cur.id, sure);
+    if (ok) solved++; else { errors++; queue.push({ ...cur, again: true }); }
+    if (lesson.id) S.mid = queue.length ? { id: lesson.id, q: queue.map(q => [q.i, q.again]), solved, errors } : null;
+    save(); progress();
     if (queue.length) show(); else finish();
   }
   const say = s => h('h1.ask', {}, s.text);
-  function mountStage(step, opts, view = {}) {
-    const box = h('div.stage', { class: 'th-' + theme });
+  function mountStage(step, opts, want) { // want(world): blocos ou casas que a câmera precisa mostrar
+    const box = h('div.stage', { class: 'th-' + theme }), cam = opts.onCam;
+    if (!S.turned && (solved || S.lessons)) {
+      const p = h('div.turn', {}, svg('rotate'), 'Arraste para girar'); box.append(p);
+      opts.onCam = () => { cam?.(); if (!S.turned && stage.view.touched) { S.turned = true; save(); p.remove(); } };
+    }
     stage = new Stage(box, opts);
-    const world = load(step.world, { pad: view.pad ?? 1, up: view.up ?? 3 });
-    return { box, world, start: () => stage.open(world, { theme, power: step.power }) };
+    const world = load(step.world, { pad: 1, up: 3 });
+    return { box, world, start: () => stage.open(world, { theme, power: step.power, want: want?.(world) }) };
   }
+  const levers = w => [...w.cells].filter(([, b]) => PRESS.has(b.t)).map(([k]) => k);
 
   const TYPES = {
     see(step) {
-      let taps = 0, ok = false;
-      const g = step.goal;
-      const m = mountStage(step, { onTick: test, onChange: () => { taps++; stage.view.mark([]); test(); } });
+      let taps = 0, since = 0, ok = false;
+      const g = step.goal, used = new Map();
+      const m = mountStage(step, {
+        onTick: () => { since++; test(); },
+        onChange: k => { taps++; since = 0; used.set(k, (used.get(k) || 0) + 1); hint(k); test(); },
+      }, () => all);
+      const need = (g.touch || []).map(([x, y, z, n = 1]) => [K(m.world, [x, y, z]), n]);
+      const use = [...m.world.cells].filter(([, b]) => USABLE.has(b.t)), only = set => use.filter(([, b]) => set.has(b.t)), first = [PRESS, FILL].map(only).find(l => l.length);
+      const all = g.touch ? need.map(n => n[0]) : (g.taps ? use : first || use).map(([k]) => k);
+      let left = new Set(all);
+      const hint = k => { // contorna o que ainda falta tocar
+        if (g.touch) left = new Set(need.filter(([q, n]) => (used.get(q) || 0) < n).map(n => n[0]));
+        else if (g.taps) { left.delete(k); if (!left.size) left = new Set(all); }
+        else left.clear();
+        stage.view.mark([...left], '#ffffff');
+      };
       function test() {
-        if (ok || !taps) return;
-        if (goalMet(m.world, g, taps)) { ok = true; setTimeout(() => el.isConnected && verdict(true, step.why, () => advance(true)), 450); }
+        if (ok || !taps || !goalMet(m.world, g, { taps, used, since })) return;
+        ok = true;
+        setTimeout(() => { if (scr.el.isConnected && !scr.el.classList.contains('leave')) { stage.view.mark([]); verdict(true, step.why, () => advance(true)); } }, g.wait || 450);
       }
       body.replaceChildren(say(step), m.box);
       cta('Toque no circuito', () => {}, false);
       m.start();
-      stage.view.mark([...m.world.cells].filter(([, b]) => USABLE.has(b.t) && (['lever', 'button', 'plate', 'target'].includes(b.t) || g.taps)).map(([k]) => k), '#ffffff');
+      stage.view.mark(all, '#ffffff');
     },
     quiz(step) {
       let sel = -1;
@@ -78,7 +108,7 @@ function run(steps, lesson, theme, done) {
       const cards = order.map(o => h('button.card', { type: 'button', 'data-i': String(o.i), onclick: () => { buzz(); play('tap'); sel = o.i; cards.forEach((c, n) => c.classList.toggle('sel', order[n].i === sel)); b.disabled = false; } }, o.icon ? icon(o.icon) : null, o.text ? h('span', {}, o.text) : null));
       const list = h('div.cards', { class: pics ? (order.length === 3 && !order.some(o => o.text) ? 'pics three' : 'pics') : 'lines' }, cards);
       body.replaceChildren(say(step));
-      if (step.world) { const m = mountStage(step, {}); body.append(m.box); m.start(); } else if (!pics) body.append(h('div.hello', {}, mascot('happy', 'big')));
+      if (step.world) { const m = mountStage(step, {}, levers); body.append(m.box); m.start(); } else body.append(scene(theme, 'hello', mascot('happy', 'big')));
       body.append(list);
       const b = cta('Verificar', () => {
         const ok = sel === step.answer;
@@ -88,96 +118,145 @@ function run(steps, lesson, theme, done) {
     },
     tap(step) {
       let sel = null, locked = false;
-      const m = mountStage(step, { onTap: hit => {
-        if (!hit || locked) return;
-        const [x, , z] = m.world.xyz(Math.max(0, hit.k)), k = among.includes(hit.k) ? hit.k : among.find(a => { const p = m.world.xyz(a); return p[0] === x && p[2] === z; });
-        if (k == null || hit.k < 0) return;
-        sel = k; buzz(); play('tap'); stage.view.mark([k], '#ffc531'); b.disabled = false;
-      } });
+      const near = k => { if (k < 0) return null; if (among.includes(k)) return k; const [x, , z] = m.world.xyz(k); return among.find(a => { const p = m.world.xyz(a); return p[0] === x && p[2] === z; }) ?? null; };
+      const m = mountStage(step, { onTap: (hit, around) => {
+        if (locked) return;
+        const k = near(hit?.k ?? -1) ?? near(around(h => near(h.k) != null)?.k ?? -1);
+        if (k == null) return;
+        sel = k; buzz(); play('tap'); stage.view.mark([k], '#ffc531', among); b.disabled = false;
+      } }, () => among);
       const among = step.among.map(p => K(m.world, p)), right = K(m.world, step.answer);
       body.replaceChildren(say(step), m.box);
       const b = cta('Verificar', () => {
         locked = true; const ok = sel === right;
-        stage.view.mark([right], '#58c93b');
+        stage.view.mark([right], '#58c93b', ok ? [] : [sel]);
         if (step.play) stage.use(K(m.world, step.play));
         verdict(ok, step.why, () => advance(ok));
       }, false);
       m.start(); stage.view.mark(among, '#ffffff');
     },
-    match(step) {
-      let left = null, miss = false, n = 0;
-      const A = shuffle(step.pairs.map((p, i) => i)), B = shuffle(A);
-      const right = [], tapA = (i, c) => { if (c.disabled) return; buzz(); play('tap'); left = i; as.forEach(x => x.classList.remove('sel')); c.classList.add('sel'); };
-      const as = A.map(i => { const c = h('button.card', { type: 'button', onclick: () => tapA(i, c) }, icon(step.pairs[i][0])); return c; });
-      B.forEach(i => {
+    match(step) { // vale começar por qualquer lado
+      let cur = null, n = 0, miss = 0;
+      const cols = [shuffle(step.pairs.map((p, i) => i)), shuffle(step.pairs.map((p, i) => i))].map((ids, side) => ids.map(i => {
         const c = h('button.card', { type: 'button', onclick: () => {
-          if (left == null) return;
-          const a = as[A.indexOf(left)];
-          if (left === i) { play('click'); buzz('good'); [a, c].forEach(x => { x.classList.remove('sel'); x.classList.add('right'); x.disabled = true; }); left = null; if (++n === step.pairs.length) verdict(true, step.why, () => advance(true)); }
-          else { miss = true; play('bad'); buzz('bad'); [a, c].forEach(x => { x.classList.add('shake'); setTimeout(() => x.classList.remove('shake'), 400); }); }
-        } }, h('span', {}, step.pairs[i][1]));
-        right.push(c);
-      });
-      body.replaceChildren(say(step), h('div.match', {}, as.map((a, i) => [a, right[i]])));
+          buzz();
+          if (!cur || cur.side === side) { play('tap'); cur?.c.classList.remove('sel'); cur = { side, i, c }; c.classList.add('sel'); return; }
+          const a = cur.c, ok = cur.i === i; cur = null; a.classList.remove('sel');
+          if (!ok) { miss = 1; play('bad'); buzz('bad'); return [a, c].forEach(x => { x.classList.add('shake', 'wrong'); setTimeout(() => x.classList.remove('shake', 'wrong'), 400); }); }
+          play('click'); buzz('good'); [a, c].forEach(x => { x.classList.add('right'); x.disabled = true; });
+          if (++n === step.pairs.length) { errors += miss; tidy(); verdict(true, step.why, () => advance(true, !miss)); }
+        } }, side ? h('span', {}, step.pairs[i][1]) : icon(step.pairs[i][0]));
+        c.pair = i; return c;
+      }));
+      const grid = h('div.match', {}, cols[0].map((a, i) => [a, cols[1][i]]));
+      const tidy = () => { // no fim cada texto vai para o lado da sua imagem
+        const was = cols[1].map(c => c.getBoundingClientRect().top);
+        grid.replaceChildren(...cols[0].flatMap(a => [a, cols[1].find(b => b.pair === a.pair)]));
+        cols[1].forEach((c, i) => { const d = was[i] - c.getBoundingClientRect().top; if (d) c.animate?.([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.2,.5,1)' }); });
+      };
+      body.replaceChildren(say(step), grid);
       cta('Junte os pares', () => {}, false);
     },
     build(step) {
-      let tries = 0, busy = false; const hist = [];
-      const m = mountStage(step, { onTap: hit => {
-        if (!hit || busy) return;
-        if (mine.has(hit.k)) { // toque numa peça sua: remove
-          snap(); m.world.remove(hit.k); mine.delete(hit.k); play('pop'); buzz(); stage.flush(); return refresh();
+      let tries = 0, busy = false, used = false, put = 0, sel, go, slots = [], back = null; const hist = [];
+      const m = mountStage(step, { onCam: () => refresh(), onTap: (hit, around) => {
+        if (back) return back(); // toque encerra a repetição da falha
+        if (busy) { if (hit && PRESS.has(type(hit.k))) stage.use(hit.k); return; }
+        const can = q => mine(q.k) || PRESS.has(type(q.k)) || make(q);
+        if (!hit || !can(hit)) hit = around(can) || hit;
+        if (!hit) return;
+        stage.view.mark([]);
+        if (mine(hit.k)) { // toque numa peça sua: remove (menos no 2º toque de um toque duplo)
+          if (performance.now() - put < 350) return;
+          snap(); m.world.remove(base(hit.k)); play('pop'); buzz(); stage.flush(); calm(); return refresh();
         }
-        const b = hit.k >= 0 ? m.world.get(hit.k) : null;
-        if (b && ['lever', 'button', 'plate', 'target'].includes(b.t)) return stage.use(hit.k);
-        const nb = sel.make(hit.face, stage.view.heading());
-        if (!nb || hit.near < 0 || !m.world.canPlace(hit.near, nb)) { buzz('bad'); return; }
-        snap(); m.world.place(hit.near, nb); mine.add(hit.near); play('place'); buzz(); stage.flush(); refresh();
-      }, onHold: hit => { if (hit && mine.has(hit.k) && m.world.rotate(hit.k)) { play('click'); stage.flush(); } } }, { pad: 1, up: 3 });
-      const mine = new Set();
-      const snap = () => hist.push([m.world.clone(), new Set(mine)]);
+        if (PRESS.has(type(hit.k))) { used = true; stage.use(hit.k); return refresh(); }
+        const nb = make(hit);
+        if (!nb) { play('nope'); buzz('bad'); return tell(hit.near < 0 ? 'Aqui não cabe.' : 'Precisa de um bloco para apoiar.', true); }
+        snap(); m.world.place(hit.near, { ...nb, me: true }); put = performance.now(); play('place'); buzz(); stage.flush(); calm(); refresh();
+      }, onHold: hit => {
+        if (back) { back(); return true; }
+        if (busy || !hit || !mine(hit.k)) return false;
+        snap(); if (!m.world.rotate(base(hit.k))) { hist.pop(); return false; }
+        play('click'); buzz('hold'); stage.flush(); calm(); refresh();
+      }, ...puller({ stage: () => stage, piece: () => !busy && sel?.b.t === 'wire' ? sel : null, mark: { me: true }, snap: () => snap(), done: () => { put = performance.now(); calm(); refresh(); } }) },
+      w => [...levers(w), ...step.solution.map(p => K(w, p)).filter(k => k >= 0)]);
+      const first = m.world.clone(); // cenário intacto: base da solução e do último desfazer
+      const type = k => (k < 0 ? 'air' : m.world.get(k).t);
+      const base = k => { const b = m.world.get(k), q = b.b || b; return q.t === 'head' ? m.world.nb(k, q.f ^ 1) : k; }; // cabeça do pistão -> corpo
+      const mine = k => { if (k < 0) return false; const b = m.world.get(base(k)); return !!(b.me || b.b?.me); }; // a marca anda junto com a peça
+      const any = () => [...m.world.cells.values()].some(b => b.me || b.b?.me);
+      const make = hit => { // peça pronta para a casa tocada, ou null
+        const fit = b => !!b && hit.near >= 0 && m.world.canPlace(hit.near, b), b = sel.make(hit.face, NORTH);
+        if (sel.b.a > 1 && !(hit.face > 1 && fit(b)) && fit(sel.b)) return { ...sel.b }; // tocha de parede: prende sozinha no bloco ao lado
+        return fit(b) ? b : null;
+      };
+      const snap = () => hist.push(m.world.clone());
+      const tell = (t, no) => { tip.className = 'tip' + (no ? ' no' : ''); tip.replaceChildren(t); };
+      const calm = () => { if (tip.classList.contains('no')) tell(tries > 1 && step.hint || HOW); }; // mexeu: o aviso sai, a dica fica
       const undo = ibtn('undo', 'Desfazer', () => {
-        const p = hist.pop(); if (!p) return;
-        const o = m.world.origin; m.world = p[0]; m.world.origin = o; mine.clear(); p[1].forEach(k => mine.add(k)); stage.swap(m.world); refresh();
+        back?.();
+        if (busy || (!hist.length && !used)) return;
+        const w = hist.pop(); m.world = w && hist.length ? w : first.clone(); if (!hist.length) used = false;
+        stage.view.mark([]); stage.swap(m.world); calm(); refresh();
       });
-      let pieces = [], sel, slots = [];
-      const tray = h('div.tray');
-      const tip = h('p.tip', {}, 'Toque para pôr ou tirar peças');
-      body.replaceChildren(say(step), m.box, h('div.dock', {}, undo, tray), tip);
-      const refresh = () => { slots.forEach((s, i) => s.refresh(pieces[i] === sel)); undo.disabled = !hist.length; };
-      m.start();
-      pieces = step.tray.map(t => new Piece(t, stage.view.heading())); sel = pieces[0];
+      const tray = h('div.tray'), tip = h('p.tip', { role: 'status' }, HOW);
+      const refresh = () => { slots.forEach((s, i) => s.refresh(pieces[i] === sel)); undo.disabled = busy && !back || (!hist.length && !used); if (go) go.disabled = !any(); };
+      const pieces = step.tray.map(t => new Piece(t, NORTH)); sel = pieces[0];
       pieces.forEach(p => { p.both = p.b.t === 'comp' && pieces.some(q => q.b.sub); });
-      slots = pieces.map(p => slot(p, { stage, onpick: q => { if (sel === q) q.turn(); sel = q; refresh(); } }));
-      tray.append(...slots); refresh(); stage.onCam = refresh;
+      body.replaceChildren(say(step), m.box, h('div.dock', {}, undo, tray), tip);
+      m.start();
+      slots = pieces.map(p => slot(p, { stage, head: NORTH, onpick: q => {
+        back?.();
+        if (sel === q && q.seen) q.turn(); else if (q.turns) tell('Toque de novo para girar'); // o 1º toque só escolhe
+        q.seen = true; sel = q; refresh();
+      } }));
+      tray.append(...slots);
       const solve = () => {
-        while (hist.length > 1) hist.pop();
-        if (hist.length) { const o = m.world.origin; m.world = hist.pop()[0]; m.world.origin = o; }
-        mine.clear();
-        for (const [x, y, z, t] of step.solution) { const k = K(m.world, [x, y, z]); m.world.place(k, token(t)); mine.add(k); }
-        m.world.run(10); stage.swap(m.world); refresh();
+        back?.(); hist.length = 0; used = false; m.world = first.clone();
+        for (const [x, y, z, t] of step.solution) m.world.place(K(m.world, [x, y, z]), { ...token(t), me: true });
+        m.world.run(10); m.world.fx = []; stage.view.mark([]); stage.swap(m.world); refresh();
+      };
+      const replay = (at, show) => { // repete no circuito, em uma cópia, o caso que falhou. Qualquer toque volta
+        const bad = k => stage.view.mark([k], '#ff8a1f');
+        if (!show?.path && !show?.use) return at && bad(K(m.world, at));
+        const w = m.world.clone(), T = [], sets = show.path || [];
+        const then = (ms, f) => T.push(setTimeout(() => { if (stage?.world === w) f(); }, ms));
+        sets.slice(0, -2).forEach(v => { v.forEach((x, j) => drive(w, show.in[j], x)); w.run(60); }); w.fx = [];
+        busy = true; stage.view.mark([]); stage.swap(w); let t = 450;
+        for (const v of sets.slice(-2)) { then(t, () => v.forEach((x, j) => { const k = K(w, show.in[j]), b = w.get(k); if (b.t === 'lever' ? !!b.on !== !!x : x) stage.use(k); })); t += 850; }
+        if (show.use) { then(t, () => stage.use(K(w, show.use))); t += 850; }
+        then(t, () => at && bad(K(w, at)));
+        back = () => { T.forEach(clearTimeout); back = null; busy = false; if (stage?.world === w) { stage.view.mark([]); stage.swap(m.world); refresh(); } };
+        T.push(setTimeout(() => back?.(), t + 2200)); refresh();
       };
       const test = () => {
-        const r = runCheck(m.world, step.check);
-        if (r.ok) { busy = true; stage.view.mark([]); demo(m.world, step.check); verdict(true, step.why, () => advance(tries < 3)); return; }
+        back?.();
+        const r = runCheck(m.world, step.check), ok = tries < 3 || queue[0].again; // quem viu a solução refaz uma vez, no fim
+        if (r.ok) {
+          busy = true; stage.view.mark([]); go = null; refresh(); demo(m.world, step.check);
+          return verdict(true, ok ? step.why : 'Ele volta no fim, para fixar.', () => advance(ok, !tries), ok ? '' : 'Agora foi!');
+        }
         tries++; play('bad'); buzz('bad'); m.box.classList.add('shake'); setTimeout(() => m.box.classList.remove('shake'), 400);
-        tip.className = 'tip no'; tip.replaceChildren(tries > 1 && step.hint ? step.hint : r.msg || 'Ainda não funciona.');
-        if (tries > 1) foot.replaceChildren(h('div.two', {}, btn('Ver solução', () => { tries = 3; solve(); tip.className = 'tip'; tip.textContent = 'É assim. Agora teste!'; cta('Testar', test); }, 'ghost'), btn('Testar', test, 'green')));
+        tell(r.msg || 'Ainda não funciona.', true); if (tries > 1 && step.hint) tip.append(h('b', {}, step.hint));
+        if (tries > 1 && foot.children.length < 2) foot.prepend(late(btn('Ver solução', () => { tries = 3; solve(); go = cta('Testar', test); tell('É assim. Agora teste!'); }, 'ghost small'), 1000)); // o Testar não sai do lugar
+        replay(r.at, r.show);
       };
-      cta('Testar', test);
+      go = cta('Testar', test); refresh();
     },
   };
-  // depois de acertar, mostra o circuito funcionando sozinho
+  // depois de acertar, mostra o circuito funcionando sozinho, sempre a partir de desligado
   function demo(world, c) {
-    const inp = c.in || (c.press ? [c.press] : []), st = stage;
-    let i = 0; const go = () => { if (!st.live || !inp.length || i > 7) return; st.use(K(world, inp[i++ % inp.length])); setTimeout(go, 900); };
+    const inp = c.in || [c.press || c.start].filter(Boolean), st = stage, times = c.blink ? 1 : 8;
+    inp.forEach(p => drive(world, p, 0)); st.flush();
+    let i = 0; const go = () => { if (!st.live || st.world !== world || !inp.length || i >= times) return; st.use(K(world, inp[i++ % inp.length])); setTimeout(go, c.order ? 2400 : 900); };
     setTimeout(go, 500);
   }
   function show() {
     stage?.close(); stage = null;
     const { s, again } = queue[0];
     body.className = 'step t-' + s.type;
-    TYPES[s.type](s);
+    try { TYPES[s.type](s); } catch (e) { console.error(e); cta('Pular', () => advance(true)); } // o 3D não abriu: não prende a pessoa aqui
     if (again) body.prepend(h('div.again', {}, svg('undo'), 'De novo'));
     body.scrollTop = 0;
   }
@@ -187,13 +266,13 @@ function run(steps, lesson, theme, done) {
     S.xp += xp; S.lessons++; if (perfect) S.perfect++;
     if (lesson.id) S.done[lesson.id] = Math.max(S.done[lesson.id] || 0, perfect ? 2 : 1);
     const up = practice(); save();
-    play('win'); buzz('good');
-    el.className = 'lesson screen finish-screen';
+    play(first && UNITS[lesson.unit].lessons.every(l => S.done[l.id]) ? 'unit' : 'win'); buzz('good');
+    el.className = 'lesson screen finish-screen'; paint(el, theme, 8, true); setBars([THEMES[theme].sky[0], THEME[theme][4], false]);
     const num = h('b', {}, '0');
-    el.replaceChildren(h('div.party', {}, mascot(perfect ? 'wow' : 'happy', 'huge'), h('h1', {}, perfect ? 'Lição perfeita!' : 'Lição concluída!'),
-      h('div.scores', {}, h('div.score.gold', {}, h('small', {}, 'XP'), h('span', {}, icon('experience_bottle'), num)),
-        h('div.score.red', {}, h('small', {}, 'Sequência'), h('span', {}, icon('campfire'), h('b', {}, streak() + (streak() === 1 ? ' dia' : ' dias')))))),
-      h('div.foot', {}, btn('Continuar', () => { closeScreen(scr); award(up); }, 'green')));
+    el.replaceChildren(h('div.party', {}, h('h1', {}, perfect ? 'Lição perfeita!' : lesson.id ? 'Lição concluída!' : 'Revisão feita!'), mascot(perfect ? 'wow' : 'happy', 'huge')),
+      h('div.ground', {}, h('div.scores', {}, h('div.score.gold', {}, h('small', {}, 'XP'), h('span', {}, icon('experience_bottle'), num)),
+        h('div.score.red', { class: up ? 'up' : '' }, h('small', {}, 'Sequência'), h('span', {}, icon('campfire'), h('b', {}, streak() + (streak() === 1 ? ' dia' : ' dias'))))),
+      h('div.foot', {}, late(btn('Continuar', () => closeScreen(scr), 'green'), 800))));
     let n = 0; const t = setInterval(() => { n = Math.min(xp, n + 1); num.textContent = '+' + n; if (n === xp) clearInterval(t); }, 45);
     confetti(el);
   }

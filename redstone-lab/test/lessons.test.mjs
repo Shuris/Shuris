@@ -15,7 +15,16 @@ const icons = id => assert.ok(PT[id] || EXTRA_ICONS.has(id), 'ícone desconhecid
 
 // Busca em largura: existe sequência de toques que cumpre a meta?
 function reachable(w, goal, depth = 6) {
-  if (goalMet(w, goal, 0)) return 'antes';
+  if (goalMet(w, goal, { since: 999 })) return 'antes';
+  if (goal.touch) { // toca em cada alvo o número pedido de vezes e espera
+    const c = w.clone(), used = new Map(); c.origin = w.origin; let n = 0;
+    for (const [x, y, z, t = 1] of goal.touch) for (let i = 0; i < t; i++) {
+      const k = keyAt(c, [x, y, z]); if (!c.use(k)) return null;
+      used.set(k, (used.get(k) || 0) + 1); n++; c.run(24);
+    }
+    for (let i = 0; i <= 100; i++) if (goalMet(c, goal, { taps: n, used, since: i })) return n;
+    return null;
+  }
   const keys = [...w.cells].filter(([, b]) => INPUTS.has(b.t)).map(([k]) => k);
   const seen = new Set();
   let level = [[w, 0]];
@@ -24,8 +33,8 @@ function reachable(w, goal, depth = 6) {
     for (const [s, taps] of level) for (const k of keys) {
       const c = s.clone(); c.origin = w.origin;
       const did = c.use(k), t = taps + (did ? 1 : 0);
-      if (goalMet(c, goal, t)) return n;
-      for (let i = 0; i < 60; i++) { c.tick(); if (goalMet(c, goal, t)) return n; }
+      if (goalMet(c, goal, { taps: t })) return n;
+      for (let i = 0; i < 60; i++) { c.tick(); if (goalMet(c, goal, { taps: t, since: i })) return n; }
       const sig = t * (goal.taps ? 1 : 0) + '|' + JSON.stringify([...c.cells].sort((a, b) => a[0] - b[0]));
       if (!seen.has(sig)) { seen.add(sig); next.push([c, t]); }
     }
@@ -159,8 +168,15 @@ test('relógios: um pisca sem parar, o outro queima', () => {
   a.use(keyAt(a, [0, 0, 0])); a.run(40); assert.equal(flips(a, [3, 0, 0], 100), 0);
   const b = open(steps[3].world); b.fx = [];
   b.use(keyAt(b, [0, 0, 0]));
-  assert.ok(flips(b, [2, 0, 0], 80) >= 8); assert.ok(b.fx.some(f => f.e === 'burn'));
-  assert.equal(flips(b, [2, 0, 0], 60), 0);
+  assert.ok(flips(b, [1, 0, 1], 80) >= 8); assert.ok(b.fx.some(f => f.e === 'burn'));
+  assert.equal(flips(b, [1, 0, 1], 60), 0);
+});
+
+test('build: a peça da lição é indispensável e não aceita peça virada', () => {
+  const no = (id, n, list) => { const s = UNITS.flatMap(u => u.lessons).find(l => l.id === id).steps.filter(x => x.type === 'build')[n], w = open(s.world); for (const [x, y, z, t] of list) w.place(keyAt(w, [x, y, z]), typeof t === 'string' ? token(t) : t); w.run(60); assert.equal(runCheck(w, s.check).ok, false, id + ' ' + JSON.stringify(list)); };
+  for (const t of ['A^', 'Av', 'A<', { t: 'piston', f: 1, sticky: true, ext: false }]) no('porta', 0, [[2, 0, 0, t]]);
+  no('repetidor', 0, [[2, 0, 4, 'R']]); no('pistao', 0, [[2, 0, 0, 'S']]);
+  no('relogio', 0, [[1, 0, 1, 'd'], [1, 0, 2, 'd'], [0, 0, 2, 'd'], [0, 0, 1, 'd']]); // queima
 });
 
 test('contas citadas nos quizzes', () => {

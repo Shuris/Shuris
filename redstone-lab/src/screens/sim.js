@@ -1,10 +1,10 @@
 import { Stage } from '../stage.js';
-import { Piece, slot } from '../hotbar.js';
-import { World } from '../engine.js';
-import { load, pack, unpack } from '../format.js';
-import { nameOf, itemOf, PT } from '../names.js';
-import { S, save } from '../store.js';
-import { h, icon, svg, btn, ibtn, sheet, toast } from '../ui.js';
+import { Piece, slot, puller } from '../hotbar.js';
+import { World, opp } from '../engine.js';
+import { load, pack, unpack, rows } from '../format.js';
+import { nameOf, itemOf, PT, why, materials } from '../names.js';
+import { S, save, soon, flush } from '../store.js';
+import { h, icon, svg, btn, ibtn, sheet, toast, awake } from '../ui.js';
 import { play, buzz } from '../sound.js';
 import { PROJECTS } from '../content/projects.js';
 import { award } from './awards.js';
@@ -16,66 +16,89 @@ const GROUPS = [
 ];
 const FIRST = ['d', 'l', 'L', 'S', 't', 'r^', 'A^', 'c^', 'O^', 'b', 'U', 'B', 'P^', 'J', 'G', 'R', 'N'];
 const USE = new Set(['lever', 'button', 'plate', 'target', 'rep', 'comp', 'note', 'barrel', 'cane']);
+const TUNE = { rep: ['Atraso', 'd', 1, 4], barrel: ['Cheio', 'n', 0, 15], note: ['Nota', 'n', 0, 24], comp: 1 }; // ajustes que entram no desfazer
+const turns = b => ['rep', 'comp', 'door', 'obs', 'disp'].includes(b.t) || (b.t === 'piston' && !b.ext) || ((b.t === 'lever' || b.t === 'button') && b.a < 2);
 const SPEEDS = [[1, '1×'], [.5, '½×'], [.25, '¼×']];
 const SIZE = [18, 12, 18];
 const fresh = () => new World(...SIZE);
 
 export function sim() {
-  let world, undo = [], redo = [], tool = 'hand', piece = null, sp = 0;
-  try { world = S.sim ? unpack(S.sim) : load(['l d d r>2 d d L'], { size: SIZE }); } catch { world = fresh(); }
+  let world, undo = [], redo = [], tool = 'hand', piece = null, sp = 0, last = null, t0 = 0, cut = null, teach = false;
+  let cur = S.simOf ?? null; // circuito salvo que está aberto. S.mine = mudou desde então
+  try { world = S.sim ? unpack(S.sim, SIZE) : load(['l d d r>2 d d L'], { size: SIZE }); } catch { world = fresh(); }
   const box = h('div.stage.full'), msg = h('div.hint', { role: 'status' });
-  const stage = new Stage(box, { onTap: tap, onHold: inspect, onChange: dirty, onCam: () => mark() });
-  let saveT; function dirty() { clearTimeout(saveT); saveT = setTimeout(() => { S.sim = pack(stage.world); save(); }, 800); }
-  const snap = () => { undo.push(stage.world.clone()); if (undo.length > 40) undo.shift(); redo = []; buttons(); };
+  const stage = new Stage(box, { onTap: tap, onHold: inspect, onChange: () => dirty(), onCam: () => { mark(); bTop.classList.toggle('on', stage.view.top); },
+    ...puller({ stage: () => stage, piece: () => (tool === 'place' && piece?.b.t === 'wire' ? piece : null), snap: () => snap(), done: () => dirty() }) });
+  const dirty = () => soon(() => { S.sim = pack(stage.world); S.simOf = cur; }); // grava em 0,8 s, ou já se o app sair da tela
+  // Passo do desfazer. Ajustes seguidos no mesmo bloco (key) contam como um só
+  const snap = (key = null, w = stage.world.clone()) => { if (key != null && key === last) return; last = key; w.of = cur; undo.push(w); if (undo.length > 40) undo.shift(); redo = []; S.mine = true; buttons(); };
+  const use = k => { const b = stage.world.get(k); if (TUNE[b.t]) snap('ajuste' + k); return stage.use(k); };
+  const root = (w, k) => { const b = w.get(k); return b.t === 'head' ? w.nb(k, opp(b.f)) : b.t === 'door' && b.h ? w.nb(k, 0) : k; };
   const say = t => { msg.textContent = t; msg.classList.remove('show'); void msg.offsetWidth; msg.classList.add('show'); };
 
   function tap(hit) {
     if (!hit) return;
-    const w = stage.world, b = hit.k >= 0 ? w.get(hit.k) : null;
-    if (tool === 'hand') { if (b && !stage.use(hit.k) && !USE.has(b.t)) stage.view.mark([]); return; }
+    const w = stage.world;
+    if (hit.near >= 0 && w.get(hit.near).t !== 'air' && (hit.k < 0 || piece)) hit = { k: hit.near, face: 1, near: w.nb(hit.near, 1) }; // tocou no chão da célula de um bloco fino: vale o bloco
+    const b = hit.k >= 0 ? w.get(hit.k) : null;
+    if (tool === 'hand') { if (b) use(hit.k); else say('Escolha uma peça'); return; }
     if (tool === 'erase') { if (!b) return; snap(); w.remove(hit.k); play('pop'); buzz(); stage.flush(); return dirty(); }
-    if (tool === 'turn') { if (!b) return; snap(); if (w.rotate(hit.k)) { play('click'); buzz(); stage.flush(); dirty(); } else { undo.pop(); buttons(); say('Esse bloco não gira'); } return; }
-    if (b && USE.has(b.t) && !(b.t === 'cane' && piece.b.t === 'cane')) { stage.use(hit.k); return; }
+    if (tool === 'turn') { if (!b) return; const k = root(w, hit.k), old = w.clone(); if (!w.rotate(k)) return say(w.get(k).ext ? 'Recolha o pistão primeiro' : 'Esse bloco não gira'); snap(null, old); play('click'); buzz(); stage.flush(); return dirty(); }
+    const full = b && ['target', 'note', 'barrel'].includes(b.t); // cheios: aceitam peça em cima e dos lados
+    if (b && USE.has(b.t) && !(b.t === 'cane' && piece.b.t === 'cane') && !(full && piece.b.t !== b.t)) { use(hit.k); return; }
     const nb = piece.make(hit.face, stage.view.heading());
-    if (!nb || hit.near < 0 || !w.canPlace(hit.near, nb)) { buzz('bad'); return say(hit.near < 0 ? 'Limite do mundo' : 'Precisa de apoio'); }
-    snap(); w.place(hit.near, nb); play('place'); buzz(); stage.flush(); dirty();
+    if (!nb || hit.near < 0 || !w.canPlace(hit.near, nb)) { play('nope'); buzz('bad'); return say(hit.near < 0 ? 'Limite do mundo' : w.get(hit.near).t !== 'air' ? 'Lugar ocupado' : 'Precisa de apoio'); }
+    snap(); w.place(hit.near, nb); play('place'); buzz(); const y = w.xyz(hit.near)[1]; if (cut != null && y > cut) stage.view.setLayer(cut = y); stage.flush(); dirty();
+    if (teach) { teach = false; say('Um dedo gira, dois aproximam'); }
   }
-  function inspect(hit) {
-    if (!hit || hit.k < 0) return;
-    let k = hit.k; const w = stage.world, b = w.get(k), id = itemOf(b);
-    if (!id) return; buzz();
-    const p = w.level(k), info = [['Sinal', p]];
-    if (b.t === 'rep') info.push(['Atraso', `${b.d} tick${b.d > 1 ? 's' : ''}`]);
+  function inspect(hit) { // toque longo: a ficha do bloco
+    if (!hit || hit.k < 0) return false;
+    const w = stage.world, k = root(w, hit.k), b = w.get(k), id = itemOf(b);
+    if (!id) return; buzz('hold');
+    const info = [['Sinal', Math.max(w.level(k), ['lamp', 'bulb', 'piston', 'door', 'note', 'disp'].includes(b.t) ? w.best(k) : 0)]];
     if (b.t === 'comp') info.push(['Modo', b.sub ? 'subtrai' : 'compara']);
-    if (b.t === 'barrel') info.push(['Cheio', `${b.n}/15`]);
-    if (b.t === 'note') info.push(['Nota', b.n]);
-    const act = (f, snd) => () => { snap(); f(); play(snd); stage.flush(); dirty(); s.close(); };
+    const act = (f, snd) => () => { if (w.get(k).t === b.t) { snap(); f(); play(snd); stage.flush(); dirty(); } s.close(); };
+    const dial = () => { // ajuste direto: atraso, barril e nota
+      const [nome, p, min, max] = TUNE[b.t], out = h('b', {}, b[p]);
+      return h('label.dial', {}, h('span', {}, nome + ' ', out), h('input', { type: 'range', min, max, value: b[p], oninput: e => {
+        const c = w.get(k), v = +e.target.value; if (c.t !== b.t || c[p] === v) return;
+        snap('ajuste' + k); w.state(k, { ...c, [p]: v }); if (c.t === 'barrel') w.analog(k); else if (c.t === 'note') w.playNote(k, w.get(k));
+        out.textContent = v; buzz('tick'); stage.flush(); dirty();
+      } }));
+    }, txt = why(w, k);
     const s = sheet(h('div.who', {}, icon(id), h('div', {}, h('h2', {}, nameOf(b)), h('div.chips', {}, info.map(([a, v]) => h('span.chip', {}, a + ' ', h('b', {}, v)))))),
-      h('div.two', {}, btn('Girar', act(() => w.rotate(k), 'click'), 'ghost'), btn('Remover', act(() => w.remove(k), 'pop'), 'orange')));
+      txt ? h('p.note', {}, svg('bulb'), txt) : null, Array.isArray(TUNE[b.t]) ? dial() : null,
+      h('div', { class: turns(b) ? 'two' : '' }, turns(b) ? btn('Girar', act(() => w.rotate(k), 'click'), 'ghost') : null, btn('Remover', act(() => w.remove(k), 'pop'), 'orange')));
   }
 
   // barra de cima
-  const go = (from, to) => { const w = from.pop(); if (!w) return; to.push(stage.world.clone()); stage.swap(w); buttons(); dirty(); };
+  const go = (from, to) => { const w = from.pop(); if (!w) return; const now = stage.world.clone(); now.of = cur; to.push(now); cur = w.of ?? null; last = null; S.mine = true; show(w); buttons(); dirty(); };
+  const show = (w, fit) => { stage.swap(w, fit); if (fit) cut = null; else if (cut != null) stage.view.setLayer(cut); };
   const bUndo = ibtn('undo', 'Desfazer', () => go(undo, redo)), bRedo = ibtn('redo', 'Refazer', () => go(redo, undo));
-  const bPlay = ibtn('pause', 'Pausar', () => { stage.paused = !stage.paused; buttons(); });
-  const bStep = ibtn('step', 'Avançar 1 tick', () => stage.step(1));
-  const bSpeed = h('button.ibtn', { type: 'button', 'aria-label': 'Velocidade', onclick: () => { buzz(); sp = (sp + 1) % 3; stage.speed = SPEEDS[sp][0]; buttons(); } });
-  const bPow = h('button.ibtn', { type: 'button', 'aria-label': 'Mostrar força do sinal', onclick: () => { buzz(); stage.opts.power = stage.view.showPower = !stage.view.showPower; stage.view.sync(); buttons(); } }, '15');
-  let top = false; const bTop = ibtn('top', 'Ver de cima', () => { top = !top; stage.view.topDown(top); buttons(); });
+  const bPlay = ibtn('pause', 'Pausar', () => { stage.paused = !stage.paused; t0 = stage.world.time; say(stage.paused ? 'Tempo parado' : 'Tempo correndo'); buttons(); });
+  const bStep = ibtn('step', 'Avançar 1 tick', () => { stage.step(2); const n = (stage.world.time - t0) / 2; say(n > 0 ? 'Tick ' + n : 'Tick'); }); // 1 tick de redstone = 2 gt
+  const bSpeed = h('button.ibtn', { type: 'button', 'aria-label': 'Velocidade', onclick: () => { buzz(); sp = (sp + 1) % 3; stage.speed = SPEEDS[sp][0]; say(['Velocidade normal', 'Metade da velocidade', 'Câmera lenta'][sp]); buttons(); } });
+  const bPow = h('button.ibtn', { type: 'button', 'aria-label': 'Mostrar força do sinal', onclick: () => { buzz(); stage.opts.power = stage.view.showPower = !stage.view.showPower; stage.view.sync(); say(stage.view.showPower ? 'Força do sinal' : 'Força escondida'); buttons(); } }, '15');
+  const bTop = ibtn('top', 'Ver de cima', () => { stage.view.topDown(!stage.view.top); say(stage.view.top ? 'Visto de cima' : 'Visão normal'); buttons(); });
+  const bCut = ibtn('layers', 'Camadas', () => { // cada toque esconde a camada de cima; no fim volta a mostrar tudo
+    const w = stage.world, n = Math.max(0, ...[...w.cells.keys()].map(k => w.xyz(k)[1])) + 1;
+    cut = (cut ?? n - 1) - 1; if (cut < 0 || cut >= n) cut = null;
+    stage.view.setLayer(cut); bCut.classList.toggle('on', cut != null); say(cut == null ? 'Todas as camadas' : cut ? `Até a camada ${cut + 1} de ${n}` : 'Só a camada 1');
+  });
   function buttons() {
     bUndo.disabled = !undo.length; bRedo.disabled = !redo.length;
     bPlay.replaceChildren(svg(stage.paused ? 'play' : 'pause')); bPlay.setAttribute('aria-label', stage.paused ? 'Continuar' : 'Pausar'); bPlay.classList.toggle('on', stage.paused);
-    bStep.hidden = !stage.paused; bSpeed.textContent = SPEEDS[sp][1];
-    bPow.classList.toggle('on', !!stage.view?.showPower); bTop.classList.toggle('on', top);
+    bStep.hidden = !stage.paused; bSpeed.textContent = SPEEDS[sp][1]; bSpeed.classList.toggle('on', sp > 0);
+    bPow.classList.toggle('on', !!stage.view?.showPower); bTop.classList.toggle('on', !!stage.view?.top); bCut.classList.toggle('on', cut != null);
   }
 
   // barra de peças
   const mk = {}, pieceOf = t => mk[t] ||= new Piece(t, 2);
   let slots = [], order = [...FIRST];
   const bar = h('div.bar');
-  const toolSlot = (id, label, el) => { const b = h('button.slot.tool', { type: 'button', 'aria-label': label, onclick: () => { buzz(); play('tap'); tool = id; piece = null; mark(); say(label); } }, el); b.refresh = () => { const on = tool === id && !piece; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; return b; };
-  const tools = [toolSlot('hand', 'Usar', svg('hand')), toolSlot('erase', 'Remover', icon('iron_pickaxe')), toolSlot('turn', 'Girar', svg('rotate'))];
-  function select(p) { if (piece === p) { if (p.turn()) say('Direção trocada'); } else { piece = p; tool = 'place'; say(p.name); } mark(); }
+  const toolBtn = (id, label, el) => { const b = h('button.ibtn', { type: 'button', 'aria-label': label, onclick: () => { buzz(); play('tap'); tool = id; piece = null; mark(); say(label); } }, el); b.refresh = () => { const on = tool === id && !piece; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; return b; };
+  const tools = [toolBtn('hand', 'Usar', svg('hand')), toolBtn('erase', 'Remover', icon('iron_pickaxe')), toolBtn('turn', 'Girar', svg('rotate'))];
+  function select(p) { if (piece === p) { if (p.turn()) say('Direção trocada'); } else { piece = p; tool = 'place'; say(p.name); } mark(); slots.find(s => s[0] === p)?.[1].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }
   function mark() { tools.forEach(t => t.refresh()); slots.forEach(([p, el]) => el.refresh(p === piece)); }
   function fillBar() { slots = order.map(t => { const p = pieceOf(t); return [p, slot(p, { stage, onpick: select })]; }); bar.replaceChildren(...slots.map(s => s[1])); mark(); }
   const bag = h('button.slot.tool', { type: 'button', 'aria-label': 'Todos os blocos', onclick: () => {
@@ -87,37 +110,50 @@ export function sim() {
   } }, icon('chest'));
 
   // menu de circuitos
-  const open = w => { snap(); stage.swap(w, true); undo.length = Math.min(undo.length, 40); dirty(); buttons(); };
+  // Antes de trocar de circuito, o que não foi salvo vira rascunho na lista (ficam os 3 últimos)
+  const draft = w => { if (S.mine && w.cells.size) { let n = 0; S.saves = [{ id: Date.now(), auto: true, name: 'Rascunho', w: pack(w) }, ...S.saves.filter(x => !x.auto || ++n < 3)]; } S.mine = false; };
+  const open = (w, id = null) => { draft(stage.world); snap(); S.mine = false; stage.paused = false; cur = id; show(w, true); buttons(); dirty(); flush(); };
+  const keep = (x, isNew) => { // grava em x e confere se coube
+    const old = x.w; x.w = pack(stage.world); if (isNew) S.saves.unshift(x);
+    if (!save()) { x.w = old; if (isNew) S.saves.shift(); save(); toast(icon('chest'), 'Sem espaço: apague um circuito'); return; }
+    cur = x.id; S.mine = false; dirty(); flush(); toast(icon('chest'), isNew ? 'Circuito salvo!' : 'Circuito atualizado!'); award();
+  };
+  const mine = () => S.saves.find(x => x.id === cur && !x.auto);
+  const add = () => { const n = 1 + S.saves.reduce((m, x) => Math.max(m, x.n || 0), 0); keep({ id: Date.now(), n, name: `Circuito ${n}` }, true); };
   function menu() {
     const s = sheet(h('h2', {}, 'Circuitos'),
-      h('div.two', {}, btn('Novo', () => { open(fresh()); s.close(); }, 'ghost'), btn('Salvar', () => {
-        const name = `Circuito ${1 + S.saves.reduce((m, x) => Math.max(m, x.n || 0), 0)}`, n = +name.split(' ')[1];
-        S.saves.unshift({ id: Date.now(), n, name, w: pack(stage.world) }); save(); s.close(); toast(icon('chest'), 'Circuito salvo!'); award();
-      }, 'green')),
+      h('div.two', {}, btn('Novo', () => { open(fresh()); s.close(); }, 'ghost'), btn('Salvar', () => { const x = mine(); if (x) keep(x); else add(); s.close(); }, 'green')),
+      mine() ? btn('Salvar uma cópia', () => { add(); s.close(); }, 'ghost') : null,
+      btn('Materiais', () => { s.close(); sheet(h('h2', {}, 'Materiais'), h('div.mats', {}, materials(stage.world).map(([id, n]) => h('div.mat', {}, icon(id), h('b', {}, n), h('span', {}, PT[id]))))); }, 'ghost'),
       S.saves.length ? h('h3', {}, 'Salvos') : null,
       S.saves.map(x => {
-        const inp = h('input', { value: x.name, 'aria-label': 'Nome do circuito', maxlength: 24, id: 'sv' + x.id, onchange: () => { x.name = inp.value.trim() || x.name; save(); } });
-        const row = h('div.saved', {}, icon('filled_map'), inp, btn('Abrir', () => { open(unpack(x.w)); s.close(); }, 'green small'), ibtn('trash', 'Apagar', () => { S.saves = S.saves.filter(y => y !== x); save(); row.remove(); }));
+        const inp = h('input', { value: x.name, 'aria-label': 'Nome do circuito', maxlength: 24, id: 'sv' + x.id, onchange: () => { x.name = inp.value = inp.value.trim() || x.name; delete x.auto; save(); } }); // rascunho com nome vira circuito
+        let gone = false, at = 0; // apagar pode ser desfeito enquanto a folha está aberta
+        const bin = ibtn('trash', 'Apagar', () => { gone = !gone; if (gone) { at = S.saves.indexOf(x); S.saves.splice(at, 1); } else S.saves.splice(Math.min(at, S.saves.length), 0, x); save(); row.classList.toggle('gone', gone); bin.replaceChildren(svg(gone ? 'undo' : 'trash')); bin.setAttribute('aria-label', gone ? 'Desfazer' : 'Apagar'); });
+        const row = h('div.saved', {}, icon(x.auto ? 'clock' : 'filled_map'), inp, btn('Abrir', () => {
+          let w; try { w = unpack(x.w, SIZE); } catch { return toast(icon('filled_map'), 'Esse circuito não abre mais.'); }
+          s.close(); open(w, x.auto ? null : x.id); if (w.lost) say(w.lost + (w.lost === 1 ? ' bloco ficou de fora' : ' blocos ficaram de fora'));
+        }, 'green small'), bin);
         return row;
       }),
-      h('h3', {}, 'Exemplos'), h('div.grid', {}, PROJECTS.map(p => h('button.item', { type: 'button', onclick: () => { buzz(); open(fromLayers(p.layers)); s.close(); } }, icon(p.icon), h('span', {}, p.name)))));
+      h('h3', {}, 'Exemplos'), h('div.grid', {}, PROJECTS.map(p => h('button.item', { type: 'button', onclick: () => { buzz(); play('tap'); open(fromLayers(p.layers)); s.close(); } }, icon(p.icon), h('span', {}, p.name)))));
   }
-  const el = h('main.simu', {}, box, h('div.tools.left', {}, ibtn('folder', 'Circuitos', menu), bUndo, bRedo), h('div.tools.right', {}, bPlay, bStep, bSpeed, bPow, bTop), msg,
-    h('div.hotbar', {}, tools, h('div.sep'), bag, bar));
+  const el = h('main.simu', {}, box, h('div.tools.left', {}, ibtn('folder', 'Circuitos', menu), bUndo, bRedo), h('div.tools.right', {}, bPlay, bStep, bSpeed, bPow, bTop, bCut), h('div.tools.mode', {}, tools), msg,
+    h('div.hotbar', {}, bag, bar));
   fillBar();
   el.enter = pending => {
-    const first = !stage.world;
-    if (pending) { if (!first) undo.push(stage.world.clone()); world = fromLayers(pending); }
-    stage.open(pending || first ? world : stage.world, { theme: 'grass', fit: true, power: stage.opts?.power });
-    if (pending) { dirty(); tool = 'hand'; piece = null; mark(); }
+    const first = !stage.world; awake(true);
+    stage.open(first ? world : stage.world, { theme: 'grass', fit: first, power: stage.opts?.power });
+    if (cut != null) stage.view.setLayer(cut);
+    if (pending) { open(fromLayers(pending)); tool = 'hand'; piece = null; mark(); }
     buttons();
-    if (!S.seenSim) { S.seenSim = true; save(); say('Escolha uma peça e toque no chão'); }
+    if (!S.seenSim) { S.seenSim = teach = true; save(); say('Escolha uma peça e toque no chão'); }
   };
-  el.leave = () => { stage.close(); if (saveT) { clearTimeout(saveT); S.sim = pack(stage.world); save(); } };
+  el.leave = () => { awake(false); flush(); stage.close(); };
   el.stage = stage;
   return el;
 }
 export function fromLayers(layers) {
-  const w = Math.max(...layers.flatMap(l => l.trim().split(/\n|\//).map(r => r.trim().split(/\s+/).length))), d = Math.max(...layers.map(l => l.trim().split(/\n|\//).length));
+  const g = rows(layers), w = Math.max(...g.flatMap(l => l.map(r => r.length))), d = Math.max(...g.map(l => l.length));
   return load(layers, { size: [Math.max(SIZE[0], w + 4), Math.max(SIZE[1], layers.length + 4), Math.max(SIZE[2], d + 4)] });
 }

@@ -63,7 +63,7 @@ export const PROJECTS = [
        l . . . . .`,
     ],
     notes: ['A tocha alimenta o pó, que volta e apaga a tocha.', 'Alavanca em cima do bloco: ligada, para tudo.'],
-    tap: [[0, 1, 1]], tip: 'Quanto maior o delay dos repetidores, mais lento.',
+    tap: [[0, 1, 1]], tip: 'Quanto maior o atraso dos repetidores, mais lento.',
   },
   {
     id: 'relogio-comparador', name: 'Relógio de comparador', icon: 'comparator', cat: 'relogios', level: 2,
@@ -74,7 +74,7 @@ export const PROJECTS = [
        l d s> d d L`,
     ],
     notes: ['Comparador no modo subtrair (luz da frente acesa).'],
-    tap: [[0, 0, 2]], tip: 'Mude o delay do repetidor para mudar o ritmo.',
+    tap: [[0, 0, 2]], tip: 'Mude o atraso do repetidor para mudar o ritmo.',
   },
   {
     id: 'relogio-observador', name: 'Relógio de observadores', icon: 'observer', cat: 'relogios', level: 2,
@@ -205,7 +205,7 @@ export const PROJECTS = [
        . . . . . . . . . .
        . . . . . . . . . .`,
     ],
-    notes: ['Toda a fiação fica debaixo do chão.', 'Pistões aderentes no nível do piso.', 'Alavanca em cima do pó escondido.'],
+    notes: ['Toda a fiação fica debaixo do chão.', 'Pistões grudentos no nível do piso.', 'Alavanca em cima do pó escondido.'],
     tap: [[0, 2, 1]], tip: 'Repita os pistões para uma ponte mais larga.',
   },
   {

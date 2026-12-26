@@ -1,6 +1,6 @@
 // Visualizador 3D dos circuitos (three.js). Contrato completo em NOTES.md.
 import * as T from 'three';
-import { DX, DY, DZ, opp, isConductor } from './engine.js';
+import { DX, DY, DZ, isConductor } from './engine.js';
 import { mcState } from './states.js';
 import { ATLAS, MODELS } from '../assets-mc/generated.js';
 
@@ -8,13 +8,13 @@ const RAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Cores de céu (cima, baixo) e luz por tema
-const THEMES = {
+export const THEMES = {
   grass: { sky: ['#5fb4ee', '#d6f0ff'], line: 0x24401a },
   stone: { sky: ['#6f8fae', '#d3dfe8'], line: 0x2c2f33 },
   copper: { sky: ['#d9834f', '#ffe3c4'], line: 0x2d2c28 },
-  deepslate: { sky: ['#4a5f8c', '#b3c3e0'], line: 0x101018 },
-  sculk: { sky: ['#0e6f7c', '#8ce0d3'], line: 0x0a0a12 },
-  nether: { sky: ['#a3323c', '#ffb27a'], line: 0x120d12 },
+  deepslate: { sky: ['#4a5f8c', '#b3c3e0'], line: 0x101018, lift: 1.9 }, // lift: clareia o piso para o pó apagado aparecer
+  sculk: { sky: ['#0e6f7c', '#8ce0d3'], line: 0x0a0a12, lift: 2 },
+  nether: { sky: ['#a3323c', '#ffb27a'], line: 0x120d12, lift: 2.6 },
   end: { sky: ['#54408c', '#d9c8f2'], line: 0x6d6b45 },
   none: { sky: null, line: 0x000000 },
 };
@@ -138,7 +138,7 @@ const haloTex = () => {
 };
 const digitTex = () => { // 16 números em 4x4
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-  g.font = '900 42px Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.font = '900 42px "Nunito Variable", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   for (let i = 0; i < 16; i++) {
     const x = i % 4 * 64 + 32, y = (i >> 2) * 64 + 34;
     g.lineWidth = 11; g.strokeStyle = i ? '#4a0805' : '#3a3a3f'; g.strokeText(i, x, y); g.fillStyle = i ? '#fff' : '#c9c9cf'; g.fillText(i, x, y);
@@ -216,10 +216,10 @@ export class View {
   // ---------- ciclo de vida ----------
   mount(el) {
     if (this.el === el) return;
-    if (this.el) this.ro.unobserve(this.el);
+    if (this.el) this.ro.unobserve(this.el); this.release?.();
     this.el = el; el.appendChild(this.canvas); this.ro.observe(el); this.resize();
   }
-  unmount() { if (this.el) this.ro.unobserve(this.el); this.canvas.remove(); this.el = null; cancelAnimationFrame(this.raf); this.raf = 0; }
+  unmount() { this.release?.(); if (this.el) this.ro.unobserve(this.el); this.canvas.remove(); this.el = null; cancelAnimationFrame(this.raf); this.raf = 0; }
   dispose() {
     this.unmount(); this.ro.disconnect(); this.dead = true;
     for (const m of this.mats) m.dispose();
@@ -232,7 +232,7 @@ export class View {
     this.w = w; this.h = h;
     this.gl.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2)); this.gl.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    if (this.world && !this.touched) this.fit(true);
+    if (this.world && !this.touched) this.fit(true, true);
     this.draw();
   }
   get spin() { return this._spin; }
@@ -331,9 +331,9 @@ export class View {
       1: [0, 16, 0, 0, 16, 16, 16, 16, 16, 16, 16, 0], 2: [16, 16, 0, 16, 0, 0, 0, 0, 0, 0, 16, 0], 3: [0, 16, 16, 0, 0, 16, 16, 0, 16, 16, 16, 16],
       4: [0, 16, 0, 0, 0, 0, 0, 0, 16, 0, 16, 16], 5: [16, 16, 16, 16, 0, 16, 16, 0, 0, 16, 16, 0],
     };
-    const deep = Math.max(w, d) > 9 ? 2 : 1;
+    const deep = Math.max(w, d) > 9 ? 2 : 1, k = THEMES[this.theme].lift || 1;
     for (let x = 0; x < w; x++) for (let z = 0; z < d; z++) {
-      B.quad([pick(set.top, x, z, 7), 0, face[1], U], M, null, null, [x, -1, z]);
+      B.quad([pick(set.top, x, z, 7), 2, face[1], U], M, [k, k, k], null, [x, -1, z]);
       for (const [f, on] of [[2, z === 0], [3, z === d - 1], [4, x === 0], [5, x === w - 1]]) if (on) for (let y = 1; y <= deep; y++) B.quad([pick(y === 1 ? set.side : set.low, x + f * 31, z, y), 0, face[f], U], M, null, null, [x, -y, z]);
     }
     const isl = this.island = new T.Group(), m = new T.Mesh(B.build(), this.mats[0]); m.receiveShadow = true; isl.add(m);
@@ -353,6 +353,7 @@ export class View {
       const [x, y, z] = w.xyz(k); if (this.#hidden(y)) continue;
       if (!this.#dim(y) && b.t !== 'moving') halosOf(b, x, y, z, H);
       if (this._power && b.t === 'wire') N.push([x + .5, y + .12, z + .5, .62, 1, 1, 1, b.p]);
+      if (this._power && b.t === 'barrel') N.push([x + .5, y + 1.05, z + .5, .62, 1, 1, 1, b.n]); // quanto ele vale para o comparador
     }
     this.halos.set(H); this.digits.set(N);
   }
@@ -366,11 +367,12 @@ export class View {
     for (const k of this.world.cells.keys()) this.#cell(k);
     this.#static(); this.#dots(); this.gl.shadowMap.needsUpdate = true; this.invalidate();
   }
-  mark(keys = [], color = '#ffd23f') {
+  mark(keys = [], color = '#ffd23f', others = []) { // others: também marcados, em branco fraco
     for (const c of [...this.marks.children]) { this.marks.remove(c); c.geometry.dispose(); }
     this.markMat ||= new T.MeshBasicMaterial({ transparent: true, depthTest: false });
-    this.markMat.color.set(color);
-    for (const k of keys) {
+    this.markMat.color.set(color); this.markDim ||= new T.MeshBasicMaterial({ transparent: true, depthTest: false, opacity: .45 });
+    for (const k of new Set([...others, ...keys])) {
+      const mat = keys.includes(k) ? this.markMat : this.markDim;
       if (k == null || k < 0) continue;
       const b = this.world.get(k), [x, y, z] = this.world.xyz(k), t = b.t === 'air' ? [0, 0, 0, 1, .06, 1] : touchBox(b);
       const e = .03, q = .055, a = [t[0] - e, t[1], t[2] - e], c = [t[3] + e, t[4] + e, t[5] + e], g = [];
@@ -379,7 +381,7 @@ export class View {
         s[ax] = c[ax] - a[ax] + q; p[ax] = (a[ax] + c[ax]) / 2; p[i] = u ? c[i] : a[i]; p[j] = v ? c[j] : a[j];
         g.push(new T.BoxGeometry(...s).translate(...p));
       }
-      for (const bx of g) { const m = new T.Mesh(bx, this.markMat); m.position.set(x, y, z); m.renderOrder = 8; this.marks.add(m); }
+      for (const bx of g) { const m = new T.Mesh(bx, mat); m.position.set(x, y, z); m.renderOrder = 8; this.marks.add(m); }
     }
     this.invalidate();
   }
@@ -404,7 +406,7 @@ export class View {
   #bounds() {
     const w = this.world; let a = [1e9, 0, 1e9], b = [-1e9, 1, -1e9];
     for (const k of w.cells.keys()) { const p = w.xyz(k); for (let i = 0; i < 3; i++) { a[i] = Math.min(a[i], p[i]); b[i] = Math.max(b[i], p[i] + 1); } }
-    if (!w.cells.size) { a = [Math.max(0, w.w / 2 - 4), 0, Math.max(0, w.d / 2 - 4)]; b = [Math.min(w.w, w.w / 2 + 4), 1, Math.min(w.d, w.d / 2 + 4)]; }
+    if (!w.cells.size) { a = [Math.max(0, w.w / 2 - 2), 0, Math.max(0, w.d / 2 - 2)]; b = [Math.min(w.w, w.w / 2 + 2), 1, Math.min(w.d, w.d / 2 + 2)]; }
     if (!this.ground) return [a, b];
     const m = Math.max(w.w - b[0] + a[0], w.d - b[2] + a[2]) <= 5 ? .55 : 1; // ilha pequena: corta só a borda
     return [[Math.max(0, a[0] - m), m < 1 ? -.3 : 0, Math.max(0, a[2] - m)], [Math.min(w.w, b[0] + m), b[1], Math.min(w.d, b[2] + m)]];
@@ -421,17 +423,31 @@ export class View {
     const c = [0, 1, 2].map(i => r[i] * cx + u[i] * cy + f[i] * mid);
     return { az, el, dist, x: c[0], y: c[1], z: c[2] };
   }
-  fit(now = false) {
+  fit(now = false, keep = false) { // keep: mantém o lado (só reajusta a distância quando a tela muda de tamanho)
     if (!this.world || !this.w) return;
-    const box = this.#bounds(); let best = null;
+    const box = this.#bounds(), want = this.want || []; let best = null;
     if (this.top) best = this.#frame(0, 89.5, box);
-    else for (const az of [-20, -30, -42, -55]) for (const el of [36, 44, 52]) {
-      const g = this.#frame(az, el, box), cost = g.dist * (1 + Math.abs(el - 40) * .004 + Math.abs(az + 28) * .0035);
+    else for (const az of keep ? [this.goal.az] : want.length ? [-20, -30, -42, -55, 20, 30, 42, 55] : [-20, -30, -42, -55]) for (const el of want.length ? [40, 48, 56] : [36, 44, 52]) {
+      const g = this.#frame(az, el, box);
+      const cost = want.length ? g.dist / Math.sqrt(Math.sin(el * RAD)) * (1 + Math.abs(az + 28) * .0025) * (1 + this.#blind(g, want)) : g.dist * (1 + Math.abs(el - 40) * .004 + Math.abs(az + 28) * .0035);
       if (!best || cost < best.cost) best = { ...g, cost };
     }
     best.dist = Math.max(best.dist, 5); delete best.cost;
     this.base = best.dist; this.goal = { ...best }; if (now) this.cam = { ...best };
     this.invalidate();
+  }
+  #blind({ az, el, dist, x, y, z }, want) { // quanto dos alvos fica escondido visto daqui (0 = tudo à vista)
+    const w = this.world, A = az * RAD, E = el * RAD, o = [x + Math.sin(A) * Math.cos(E) * dist, y + Math.sin(E) * dist, z + Math.cos(A) * Math.cos(E) * dist];
+    let hid = 0;
+    for (const k of want) {
+      const b = w.get(k), p = w.xyz(k), air = b.t === 'air', q = air ? [0, .02, 0, 1, .02, 1] : touchBox(b); let n = 0;
+      for (let i = 0; i < 9; i++) { // centro e 8 pontos em volta
+        const f = i ? [i & 1, i >> 1 & 1, i >> 2 & 1].map(v => .5 + (v - .5) * .62) : [.5, .5, .5], c = f.map((v, j) => p[j] + q[j] + (q[j + 3] - q[j]) * v), d = c.map((v, j) => v - o[j]), h = this.#cast(o, d);
+        if (h && (air ? h.near === k : h.k === k)) n++;
+      }
+      hid += 1 - n / 9;
+    }
+    return hid;
   }
   topDown(on) { this.top = !!on; this.touched = false; this.vel = 0; this.fit(); }
   heading() { const a = ((this.goal.az % 360) + 360) % 360; return a < 45 || a >= 315 ? 2 : a < 135 ? 4 : a < 225 ? 3 : 5; }
@@ -495,8 +511,14 @@ export class View {
     const r = this.canvas.getBoundingClientRect(), v = new T.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2);
     this.#place();
     const rc = new T.Raycaster(); rc.setFromCamera(v, this.camera);
-    const o = rc.ray.origin.toArray(), d = rc.ray.direction.toArray(), w = this.world;
-    let best = null;
+    return this.#cast(rc.ray.origin.toArray(), rc.ray.direction.toArray());
+  }
+  around(cx, cy, ok) { // dedo impreciso: primeiro toque válido em anéis de 9 e 18 px
+    for (const r of [9, 18]) for (let i = 0; i < 8; i++) { const h = this.pick(cx + Math.cos(i * Math.PI / 4) * r, cy + Math.sin(i * Math.PI / 4) * r); if (h && ok({ ...h, near: h.near ?? -2 })) return { ...h, near: h.near ?? -2 }; }
+    return null;
+  }
+  #cast(o, d) {
+    const w = this.world; let best = null;
     const slab = (lo, hi) => { // entrada do raio na caixa: [t, face]
       let t0 = -1e9, t1 = 1e9, f = 1;
       for (let i = 0; i < 3; i++) {
@@ -524,13 +546,14 @@ export class View {
     const c = this.canvas, P = this.ptrs = new Map(); let start = null, hold = 0, pinch = null;
     const pair = () => { const [a, b] = [...P.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
     const cancel = () => { clearTimeout(hold); start = null; };
+    this.release = () => { cancel(); P.clear(); pinch = null; this.pulling = false; }; // a tela fechou com um dedo no 3D: o pointerup nunca chega
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('pointerdown', e => {
       try { c.setPointerCapture(e.pointerId); } catch { /* ponteiro sintético */ }
       P.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }); this.vel = 0;
       if (P.size === 1) {
         start = { x: e.clientX, y: e.clientY, t: performance.now() };
-        hold = setTimeout(() => { if (!start) return; const h = this.pick(start.x, start.y); if (this.onHold) { start = null; this.onHold(h); } }, 400);
+        hold = setTimeout(() => { if (!start) return; const h = this.pick(start.x, start.y); if (this.onHold && this.onHold(h) !== false) start = null; }, 400);
       } else { cancel(); pinch = pair(); }
     });
     c.addEventListener('pointermove', e => {
@@ -538,7 +561,13 @@ export class View {
       const dx = e.clientX - p.x, dy = e.clientY - p.y, dt = Math.max(1, e.timeStamp - p.t);
       if (P.size === 1) {
         if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 9) return;
-        cancel(); this.touched = true; this.top = false;
+        if (start && this.onPull?.(this.pick(start.x, start.y))) this.pulling = true; // começou numa ponta de fio: puxa em vez de girar
+        cancel();
+        if (this.pulling) {
+          const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 10)); for (let i = 1; i <= n; i++) this.onPath(this.pick(p.x + dx * i / n, p.y + dy * i / n));
+          p.x = e.clientX; p.y = e.clientY; p.t = e.timeStamp; return;
+        }
+        this.touched = true; this.top = false;
         const g = this.goal; g.az -= dx * .38; g.el = clamp(g.el + dy * .3, 8, 89.5); this.vel = this.vel * .6 + -dx * .38 / dt * 1000 * .4;
       }
       p.x = e.clientX; p.y = e.clientY; p.t = e.timeStamp;
@@ -553,9 +582,9 @@ export class View {
     const up = e => {
       if (!P.has(e.pointerId)) return;
       const p = P.get(e.pointerId); if (e.timeStamp - p.t > 60) this.vel = 0;
-      P.delete(e.pointerId); pinch = P.size === 2 ? pair() : null;
+      P.delete(e.pointerId); if (!P.size) this.pulling = false; pinch = P.size === 2 ? pair() : null;
       const s = start; clearTimeout(hold); start = null;
-      if (s && e.type === 'pointerup' && this.onTap) this.onTap(this.pick(s.x, s.y));
+      if (s && e.type === 'pointerup' && this.onTap) this.onTap(this.pick(s.x, s.y), ok => this.around(s.x, s.y, ok));
       this.invalidate();
     };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);

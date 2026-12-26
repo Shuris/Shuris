@@ -8,8 +8,13 @@ Público: do zero ao avançado. **Pouco texto**: frase curta, tom de Duolingo, n
 |---|---|
 | `src/engine.js` | Motor (classe `World`). Ver cabeçalho: direções 0..5, tempo em gt. |
 | `src/format.js` | Circuito em texto (`load(layers, {pad, up})`), `token`, `pack`/`unpack`. |
-| `src/names.js` | `itemOf(b)`, `nameOf(b)`, `materials(world)`; ids = ids do Minecraft. |
+| `src/names.js` | `itemOf(b)`, `nameOf(b)`, `materials(world)`, `why(w, k)` (por que a peça está assim); ids = ids do Minecraft. Os nomes saem de `BLOCKS`: mude lá. |
 | `src/view.js`, `src/states.js` | Visualizador 3D (three.js) e tradução para blockstates. |
+| `src/stage.js` | Palco: mundo + visualizador + relógio (20 gt/s). Um só `View` é reaproveitado por todas as telas; `live()` é o palco atual. |
+| `src/hotbar.js` | Bandeja de peças (`Piece`, `slot`) e puxar fio com o dedo (`puller`). |
+| `src/store.js` | Progresso salvo (ver abaixo). |
+| `src/guard.js` | Roda antes de tudo, em JS antigo: WebView velho demais, falta de WebGL e APIs que faltam. |
+| `src/ui.js`, `src/sound.js` | `h()`, botões, folhas, avisos; sons sintetizados (`play`) e vibração (`buzz`). |
 | `src/check.js` | Correção dos desafios. |
 | `src/content/{lessons,projects,blocks}.js` | Conteúdo. |
 | `src/screens/*.js`, `src/app.js`, `src/style.css` | Interface. |
@@ -28,10 +33,12 @@ view.sync()                          // chame após world.tick()/use()/place(): 
 view.alpha = 0..1                    // fração do gt atual, para animar pistões (moving: b.at .. b.at+2)
 view.onTap = hit => {}               // toque curto; hit = { k, face, near } | null; near = chave da célula vizinha à face (onde colocar)
 view.onHold = hit => {}              // toque longo (~400 ms)
+view.onPull / view.onPath            // arrastar a partir de um fio ou fonte: usado por hotbar.puller()
 view.pick(clientX, clientY)          // mesmo formato de hit; toque no chão devolve k = -1, face 1, near = célula y=0
 view.heading()                       // direção horizontal (2..5) para onde a câmera olha
 view.setLayer(maxY | null, focus)    // mostra só camadas <= maxY; focus=true destaca a última e esmaece as outras
-view.mark([k...], color)             // contorno pulsante em blocos ([] limpa)
+view.mark([k...], color, [k...])     // contorno pulsante em blocos ([] limpa); o 3º grupo sai em branco fraco
+view.effects(world.fx)               // partículas do que o motor avisou (tocha queimada, nota...)
 view.showPower = bool                // números de força do sinal sobre o pó
 view.spin = bool                     // giro automático lento
 view.topDown(bool)                   // câmera de cima
@@ -54,15 +61,18 @@ export const UNITS = [{ id, name, theme, icon, lessons: [{ id, title, icon, step
 Temas, de cima para baixo: `grass`, `stone`, `copper`, `deepslate`, `sculk`, `nether`, `end`.
 Steps (`world` = camadas no formato texto):
 ```js
-{ type: 'see',   text, world, goal: { on: [x,y,z] } | { off: [x,y,z] } | { ext: [x,y,z] } | { taps: 3 }, power?: true }  // mexe no circuito até cumprir
-{ type: 'quiz',  text, world?, options: [{ text?, icon? }], answer: 0, why, power?: true }          // why: 1 frase curta
+{ type: 'see',   text, world, goal, power?: true }  // mexe no circuito até cumprir
+// goal: { on|off|ext: [x,y,z], after?: gt } | { taps: 3 } | { touch: [[x,y,z,vezes?]...], after?: gt }; after = quanto esperar depois do último toque
+{ type: 'quiz',  text, world?, options: [{ text?, icon? }], answer: 0, why, power?: true, ctx?: true }  // why: 1 frase curta; ctx: depende do passo anterior, não cai na revisão
 { type: 'tap',   text, world, answer: [x,y,z], among: [[x,y,z]...], play?: [x,y,z], why }          // toque na resposta em 3D; depois aciona `play`
 { type: 'match', text, pairs: [[icon, 'texto curto'], ...] }                                         // 3 ou 4 pares
 { type: 'build', text, world, tray: ['d', 'r>', 't'], check, solution: [[x,y,z,'token']...], hint }  // monta e testa
 ```
 ## src/check.js
 ```js
-runCheck(world, check) -> { ok, msg }   // clona o mundo; msg curta em pt-BR quando falha
+runCheck(world, check) -> { ok, msg, at?, show? }   // clona o mundo; msg curta em pt-BR quando falha
+// at = célula errada; show = { in, path } | { use }: como a tela repete a falha para a pessoa ver
+goalMet(world, goal, { taps, used, since })         // meta dos passos `see`
 check: { in: [[x,y,z]...], out: [[x,y,z]...], rows: ['0>0', '1>1'], wait? }   // tabela-verdade: liga/desliga alavancas
      | { blink: [x,y,z], start?: [x,y,z] }        // fica piscando
      | { on: [x,y,z] } | { power: [x,y,z], eq|min }
@@ -76,6 +86,18 @@ export const CATS = { portas: 'Portas', ... }
 ```
 ## src/content/blocks.js
 ```js
-export const BLOCKS = [{ id, name, en, cat, text, stats: [['Sinal','15'], ...], tips: ['...'], java?: '...', recipe: [9 ids|null] | null, makes?: n, smelt?: id, demo?: layers }]
+export const BLOCKS = [{ id, name, en, aka?, cat, text, // aka: apelidos que a busca entende; cat `consulta` = tabelas, não blocos
+  stats: [['Sinal','15'], ...], tips: ['...'], java?: '...', recipe: [9 ids|null] | null, makes?: n, smelt?: id, demo?: layers }]
 export const BLOCK_CATS = { ... }
 ```
+
+## src/store.js
+`S` é o progresso; mude e chame `save()`. Três gavetas no `localStorage` (`redstone-lab`, `:saves`, `:sim`), cada uma com cópia (`:bak`), e um arquivo pelo Android (`Android.store/load`), porque o WebView demora a gravar.
+Campo novo: ponha o padrão em `base()` e confira em `clean()`. Nunca mude o sentido de um campo antigo nem ids de lições e projetos (`RENAMED` leva o progresso de um id para outro). A 1.0.0 usa a mesma gaveta `redstone-lab`.
+
+## Ponte com o Android (`window.Android`, some no navegador)
+`store(nome, texto)`, `load(nome)`, `exportFile(texto)`, `importFile()`, `bars(topo, base, iconesEscuros)`, `haptic(tipo)`, `keepAwake(bool)`, `openPlayStore()`.
+O Android chama `window.onBack()` (true = tratado), `window.onHide()` e `window.onFile(texto)` (null = cópia salva, '' = não deu, texto = conteúdo aberto).
+
+## Testes
+`npm test` roda tudo: motor contra as regras do Java (`engine-java`), mundos aleatórios (`engine-fuzz`), conteúdo (toda lição tem solução, todo projeto funciona), progresso salvo (`store`), sons, e a interface com toque real (`ui-*`, precisa do Playwright; `test/ui-kit.mjs`). `tools/e2e.mjs <pasta> "" 0/3` joga um terço das lições pela tela e fotografa cada passo.

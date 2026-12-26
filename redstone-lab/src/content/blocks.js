@@ -1,6 +1,9 @@
 // Enciclopédia: um cartão por componente. Texto curto; receitas conferidas com os dados oficiais da 1.21.
+// Nomes: os oficiais do jogo em pt_br (1.21.11), só com a primeira letra maiúscula. names.js usa os daqui.
 // recipe: 9 posições (linha a linha), null = vazio. makes = quantidade por fabricação (padrão 1). smelt = item que vai ao forno.
+// aka: outras palavras que a busca aceita (nome antigo ou popular). 1 tick = 2 ticks do jogo = 0,1 s.
 export const BLOCK_CATS = {
+  consulta: 'Consulta',
   energia: 'Energia',
   fio: 'Transmissão',
   mecanismos: 'Mecanismos',
@@ -15,6 +18,26 @@ const RS = 'redstone', RT = 'redstone_torch', FE = 'iron_ingot', AU = 'gold_ingo
   CB = 'cobblestone', ST = 'stone', SK = 'stick', QZ = 'quartz', SB = 'slime_ball', HB = 'honey_bottle', GP = 'gunpowder', SA = 'sand', AM = 'amethyst_shard';
 
 export const BLOCKS = [
+  // ---------- consulta rápida: tabelas (o id só escolhe o ícone) ----------
+  {
+    id: 'clock', name: 'Tabela de atrasos', en: 'Delays', cat: 'consulta', aka: 'tempo tick segundos duracao',
+    text: 'Quantos ticks cada peça demora. 1 tick = 0,1 s.',
+    stats: [['Pó', '0'], ['Tocha', '1'], ['Repetidor', '1 a 4'], ['Comparador', '1'], ['Observador', '1'], ['Pistão', '1 a 1,5'], ['Ejetor', '2'],
+      ['Liberador', '2'], ['Bancada automática', '2'], ['Lâmpada, ao apagar', '2'], ['Funil, por item', '4']],
+    tips: ['Ficam ligados: botão de pedra e alvo, 10 ticks; botão de madeira, 15.', 'Placa de pressão: pelo menos 10 ticks. As de pesagem, 5.', '1 tick de redstone = 2 ticks do jogo (gt).'],
+    recipe: null,
+    demo: ['. d r>1 L / . d . . / l d r>2 L / . d . . / . d r>4 L'],
+  },
+  {
+    id: 'spyglass', name: 'O que o comparador lê', en: 'Comparator Output', cat: 'consulta', aka: 'forca do sinal medir recipiente cheio caldeirao bolo colmeia moldura',
+    text: 'Encoste o comparador no bloco. A força que sai:',
+    stats: [['Baú, barril e funil', '0 a 15'], ['Caldeirão', '0 a 3'], ['Composteira', '0 a 8'], ['Bolo', '14, −2 por fatia'], ['Colmeia', '0 a 5'], ['Moldura de item', '1 a 8'],
+      ['Atril', '1 a 15'], ['Toca-discos', '1 a 15'], ['Estante talhada', '0 a 6'], ['Bancada automática', '0 a 9'], ['Lâmpada de cobre', '0 ou 15']],
+    tips: ['Baú e barril: 1 item dá 1. A cada 2 espaços cheios, +1. Lotado, 15.', 'Funil: 1 item dá 1. A cada 23 itens, +1. Lotado, 15.', 'Item que não empilha enche o espaço sozinho.'],
+    recipe: null,
+    demo: ['S S L G L G L', 'B3 c> d d d d d'],
+  },
+
   // ---------- energia ----------
   {
     id: 'lever', name: 'Alavanca', en: 'Lever', cat: 'energia',
@@ -42,8 +65,8 @@ export const BLOCKS = [
   {
     id: 'redstone_torch', name: 'Tocha de redstone', en: 'Redstone Torch', cat: 'energia',
     text: 'Sempre ligada, até o bloco dela receber energia.',
-    stats: [['Sinal', '15'], ['Atraso', '1 tick']],
-    tips: ['É o inversor: entra ligado, sai desligado.', 'Energiza forte o bloco acima dela.', 'Piscar rápido demais queima a tocha por um tempo.'],
+    stats: [['Sinal', '15'], ['Atraso', '1 tick (0,1 s)']],
+    tips: ['É o inversor: entra ligado, sai desligado.', 'Energiza forte o bloco acima dela.', 'Piscou rápido demais, queima. Mexa num bloco ao lado para religar.'],
     recipe: [_, RS, _, _, SK, _, _, _, _],
     demo: ['l d S t> L'],
   },
@@ -71,42 +94,42 @@ export const BLOCKS = [
     recipe: [_, _, _, PL, PL, _, _, _, _],
   },
   {
-    id: 'light_weighted_pressure_plate', name: 'Placa de pressão de ouro', en: 'Light Weighted Pressure Plate', cat: 'energia',
-    text: 'O sinal cresce a cada item ou mob em cima.',
+    id: 'light_weighted_pressure_plate', name: 'Placa de pressão de pesagem leve', en: 'Light Weighted Pressure Plate', cat: 'energia', aka: 'ouro',
+    text: 'A de ouro. O sinal cresce a cada item ou mob em cima.',
     stats: [['Sinal', '1 a 15'], ['Conta', '1 por entidade']],
     tips: ['Com 15 entidades o sinal chega ao máximo.', 'Uma pilha de itens conta como uma entidade.'],
     recipe: [_, _, _, AU, AU, _, _, _, _],
   },
   {
-    id: 'heavy_weighted_pressure_plate', name: 'Placa de pressão de ferro', en: 'Heavy Weighted Pressure Plate', cat: 'energia',
-    text: 'Como a de ouro, mas conta de 10 em 10.',
+    id: 'heavy_weighted_pressure_plate', name: 'Placa de pressão de pesagem pesada', en: 'Heavy Weighted Pressure Plate', cat: 'energia', aka: 'ferro',
+    text: 'A de ferro. Como a de ouro, mas conta de 10 em 10.',
     stats: [['Sinal', '1 a 15'], ['Conta', '1 a cada 10']],
-    tips: ['Boa para saber se uma farm está lotada de mobs.'],
+    tips: ['De 1 a 10 dá sinal 1. De 11 a 20, sinal 2. Com 141, sinal 15.'],
     recipe: [_, _, _, FE, FE, _, _, _, _],
   },
 
   // ---------- transmissão ----------
   {
-    id: 'redstone', name: 'Pó de redstone', en: 'Redstone Dust', cat: 'fio',
+    id: 'redstone', name: 'Pó de redstone', en: 'Redstone Dust', cat: 'fio', aka: 'fio po minerio',
     text: 'O fio da redstone. Perde 1 de força por bloco.',
     stats: [['Alcance', '15 blocos'], ['Atraso', 'Nenhum']],
-    tips: ['Só alimenta os lados para onde aponta e o bloco abaixo.', 'Sobe e desce degraus de um bloco.'],
+    tips: ['Só alimenta os lados para onde aponta e o bloco abaixo.', 'Sobe e desce degraus de um bloco.', 'Vem do minério de redstone. Use picareta de ferro ou melhor.'],
     recipe: [_, _, _, _, 'redstone_block', _, _, _, _], makes: 9,
     demo: ['l d d d d d d L'],
   },
   {
-    id: 'repeater', name: 'Repetidor', en: 'Redstone Repeater', cat: 'fio',
+    id: 'repeater', name: 'Repetidor de redstone', en: 'Redstone Repeater', cat: 'fio',
     text: 'Renova o sinal para 15 e adiciona atraso.',
     stats: [['Saída', '15'], ['Atraso', '1 a 4 ticks']],
-    tips: ['Toque para mudar o atraso.', 'O sinal só passa em um sentido.', 'Outro repetidor ligado ao lado trava este.'],
+    tips: ['Clique para mudar o atraso. Cada tick vale 0,1 s.', 'O sinal só passa em um sentido.', 'Outro repetidor ligado ao lado trava este.'],
     recipe: [_, _, _, RT, RS, RT, ST, ST, ST],
     demo: ['l d r>4 d L'],
   },
   {
-    id: 'comparator', name: 'Comparador', en: 'Redstone Comparator', cat: 'fio',
+    id: 'comparator', name: 'Comparador de redstone', en: 'Redstone Comparator', cat: 'fio',
     text: 'Compara ou subtrai sinais e lê recipientes.',
-    stats: [['Saída', '0 a 15'], ['Atraso', '1 tick']],
-    tips: ['Tocha da frente acesa: modo subtração.', 'Lê baús, funis e barris, até através de um bloco.', 'Compara com o sinal que entra pelos lados.'],
+    stats: [['Saída', '0 a 15'], ['Atraso', '1 tick (0,1 s)']],
+    tips: ['Clique para trocar o modo. Tocha da frente acesa: subtrai.', 'Lê baús, funis e barris, até através de um bloco.', 'Compara com o sinal que entra pelos lados.'],
     recipe: [_, RT, _, RT, QZ, RT, ST, ST, ST],
     demo: ['. B3 . . . . . . .\n. cv . . . . . . .\nB10 s> d d d d d d L'],
   },
@@ -115,7 +138,7 @@ export const BLOCKS = [
   {
     id: 'redstone_lamp', name: 'Lâmpada de redstone', en: 'Redstone Lamp', cat: 'mecanismos',
     text: 'Acende com energia e apaga sem ela.',
-    stats: [['Luz', '15'], ['Liga', 'Na hora'], ['Desliga', '2 ticks']],
+    stats: [['Luz', '15'], ['Liga', 'Na hora'], ['Desliga', '2 ticks (0,2 s)']],
     tips: ['Ótima para testar se o sinal chegou.'],
     recipe: [_, RS, _, RS, 'glowstone', RS, _, RS, _],
     demo: ['l d d L'],
@@ -138,7 +161,7 @@ export const BLOCKS = [
     demo: ['l P> S . .'],
   },
   {
-    id: 'sticky_piston', name: 'Pistão aderente', en: 'Sticky Piston', cat: 'mecanismos',
+    id: 'sticky_piston', name: 'Pistão grudento', en: 'Sticky Piston', cat: 'mecanismos', aka: 'aderente pegajoso',
     text: 'Empurra e puxa de volta o bloco da frente.',
     stats: [['Empurra', '12 blocos'], ['Puxa', '1 bloco']],
     tips: ['É a base das portas escondidas.', 'Com slime na ponta, puxa vários blocos.'],
@@ -149,7 +172,7 @@ export const BLOCKS = [
   {
     id: 'dispenser', name: 'Ejetor', en: 'Dispenser', cat: 'mecanismos',
     text: 'Usa o item: atira flechas, põe água, veste armadura.',
-    stats: [['Espaços', '9'], ['Atraso', '2 ticks'], ['Comparador', '0 a 15']],
+    stats: [['Espaços', '9'], ['Atraso', '2 ticks (0,2 s)'], ['Comparador', '0 a 15']],
     tips: ['Solta 1 item por pulso.', 'Com vários itens, escolhe um espaço ao acaso.'],
     java: 'Tem quase-conectividade, como os pistões.',
     recipe: [CB, CB, CB, CB, 'bow', CB, CB, RS, CB],
@@ -158,24 +181,23 @@ export const BLOCKS = [
   {
     id: 'dropper', name: 'Liberador', en: 'Dropper', cat: 'mecanismos',
     text: 'Só solta o item, ou passa para o baú da frente.',
-    stats: [['Espaços', '9'], ['Atraso', '2 ticks'], ['Comparador', '0 a 15']],
+    stats: [['Espaços', '9'], ['Atraso', '2 ticks (0,2 s)'], ['Comparador', '0 a 15']],
     tips: ['Empilhados para cima, viram elevador de itens.'],
     java: 'Tem quase-conectividade, como os pistões.',
     recipe: [CB, CB, CB, CB, _, CB, CB, RS, CB],
   },
   {
-    id: 'crafter', name: 'Fabricador', en: 'Crafter', cat: 'mecanismos',
+    id: 'crafter', name: 'Bancada automática', en: 'Crafter', cat: 'mecanismos', aka: 'fabricador',
     text: 'Fabrica uma receita a cada pulso.',
-    stats: [['Atraso', '2 ticks'], ['Comparador', '0 a 9']],
-    tips: ['Toque em um espaço vazio para bloqueá-lo.', 'O comparador conta espaços cheios e bloqueados.'],
-    java: 'Não tem quase-conectividade.',
+    stats: [['Atraso', '2 ticks (0,2 s)'], ['Comparador', '0 a 9']],
+    tips: ['Clique em um espaço vazio para bloqueá-lo.', 'O comparador conta espaços cheios e bloqueados.', 'Não tem quase-conectividade, ao contrário do liberador.'],
     recipe: [FE, FE, FE, FE, 'crafting_table', FE, RS, 'dropper', RS],
   },
   {
     id: 'note_block', name: 'Bloco musical', en: 'Note Block', cat: 'mecanismos',
     text: 'Toca uma nota quando a energia chega.',
     stats: [['Notas', '25'], ['Precisa de', 'Ar em cima']],
-    tips: ['Toque para subir o tom.', 'O bloco de baixo escolhe o instrumento.'],
+    tips: ['Clique para subir o tom.', 'O bloco de baixo escolhe o instrumento.'],
     recipe: [PL, PL, PL, PL, RS, PL, PL, PL, PL],
     demo: ['b d N8'],
   },
@@ -202,10 +224,10 @@ export const BLOCKS = [
     recipe: [_, _, _, SK, PL, SK, SK, PL, SK],
   },
   {
-    id: 'tnt', name: 'Dinamite', en: 'TNT', cat: 'mecanismos',
+    id: 'tnt', name: 'TNT', en: 'TNT', cat: 'mecanismos', aka: 'dinamite explosivo',
     text: 'Recebeu energia, acendeu. Corra!',
     stats: [['Pavio', '4 s']],
-    tips: ['Debaixo d’água não quebra blocos.', 'O ejetor já solta a dinamite acesa.'],
+    tips: ['Debaixo d’água não quebra blocos.', 'O ejetor já solta a TNT acesa.'],
     recipe: [GP, SA, GP, SA, GP, SA, GP, SA, GP],
   },
   {
@@ -220,9 +242,8 @@ export const BLOCKS = [
   {
     id: 'observer', name: 'Observador', en: 'Observer', cat: 'sensores',
     text: 'Vê o bloco da frente mudar e solta um pulso atrás.',
-    stats: [['Sinal', '15'], ['Atraso', '1 tick'], ['Pulso', '1 tick']],
-    tips: ['Percebe plantas crescendo: perfeito para farms.', 'Dois frente a frente formam um relógio rápido.'],
-    java: 'Movido por um pistão, também solta um pulso.',
+    stats: [['Sinal', '15'], ['Atraso', '1 tick (0,1 s)'], ['Pulso', '1 tick (0,1 s)']],
+    tips: ['Percebe plantas crescendo: perfeito para farms.', 'Dois frente a frente formam um relógio rápido.', 'Empurrado por um pistão, também solta um pulso.'],
     recipe: [CB, CB, CB, RS, RS, QZ, CB, CB, CB],
     demo: ['l O< d L'],
   },
@@ -235,10 +256,10 @@ export const BLOCKS = [
     demo: ['T d d L'],
   },
   {
-    id: 'daylight_detector', name: 'Sensor de luz solar', en: 'Daylight Detector', cat: 'sensores',
+    id: 'daylight_detector', name: 'Detector de luz solar', en: 'Daylight Detector', cat: 'sensores', aka: 'sensor sol dia noite',
     text: 'O sinal sobe e desce com a luz do dia.',
     stats: [['Sinal', '0 a 15']],
-    tips: ['Toque para inverter e ligar à noite.', 'Precisa ver o céu.'],
+    tips: ['Clique para inverter: aí ele liga à noite.', 'Precisa ver o céu.'],
     recipe: ['glass', 'glass', 'glass', QZ, QZ, QZ, SL, SL, SL],
   },
   {
@@ -251,15 +272,15 @@ export const BLOCKS = [
   {
     id: 'sculk_sensor', name: 'Sensor de sculk', en: 'Sculk Sensor', cat: 'sensores',
     text: 'Escuta vibrações: passos, blocos, portas...',
-    stats: [['Sinal', '1 a 15'], ['Alcance', '8 blocos'], ['Comparador', 'Tipo do som']],
+    stats: [['Sinal', '1 a 15'], ['Alcance', '8 blocos'], ['Duração', '1,5 s'], ['Comparador', 'Tipo do som']],
     tips: ['Mais perto, sinal mais forte.', 'Lã bloqueia o som. Agachar também evita.', 'Pegue com Toque Suave.'],
     recipe: null,
   },
   {
     id: 'calibrated_sculk_sensor', name: 'Sensor de sculk calibrado', en: 'Calibrated Sculk Sensor', cat: 'sensores',
     text: 'Escuta só o tipo de som que você escolher.',
-    stats: [['Sinal', '1 a 15'], ['Alcance', '16 blocos']],
-    tips: ['O sinal que entra por trás define o som filtrado.'],
+    stats: [['Sinal', '1 a 15'], ['Alcance', '16 blocos'], ['Duração', '0,5 s']],
+    tips: ['O sinal que entra pelo lado da ametista escolhe o som.'],
     recipe: [_, AM, _, AM, 'sculk_sensor', AM, _, _, _],
   },
   {
@@ -272,21 +293,21 @@ export const BLOCKS = [
   {
     id: 'lectern', name: 'Atril', en: 'Lectern', cat: 'sensores',
     text: 'Virou a página, saiu um pulso.',
-    stats: [['Pulso', '1 tick'], ['Comparador', '1 a 15']],
+    stats: [['Pulso', '1 tick (0,1 s)'], ['Comparador', '1 a 15']],
     tips: ['Com comparador, a página vira um seletor de opções.'],
     recipe: [SL, SL, SL, _, 'bookshelf', _, _, SL, _],
   },
   {
     id: 'lightning_rod', name: 'Para-raios', en: 'Lightning Rod', cat: 'sensores',
     text: 'Atrai o raio e solta um pulso.',
-    stats: [['Sinal', '15'], ['Duração', '4 ticks'], ['Alcance', '128 blocos']],
-    tips: ['Protege construções de madeira.', 'Um tridente com Canalização também o ativa.'],
+    stats: [['Sinal', '15'], ['Duração', '4 ticks (0,4 s)'], ['Alcance', '128 blocos']],
+    tips: ['Protege construções de madeira.', 'Na tempestade, um tridente com Condutividade também o ativa.'],
     recipe: [_, CU, _, _, CU, _, _, CU, _],
   },
   {
-    id: 'chiseled_bookshelf', name: 'Estante entalhada', en: 'Chiseled Bookshelf', cat: 'sensores',
+    id: 'chiseled_bookshelf', name: 'Estante talhada', en: 'Chiseled Bookshelf', cat: 'sensores', aka: 'porta-livros entalhada',
     text: 'Um comparador sabe qual livro você mexeu.',
-    stats: [['Livros', '6'], ['Comparador', '1 a 6']],
+    stats: [['Livros', '6'], ['Comparador', '0 a 6']],
     tips: ['Perfeita para a clássica passagem secreta.'],
     recipe: [PL, PL, PL, SL, SL, SL, PL, PL, PL],
   },
@@ -294,7 +315,7 @@ export const BLOCKS = [
     id: 'jukebox', name: 'Toca-discos', en: 'Jukebox', cat: 'sensores',
     text: 'Emite energia enquanto o disco toca.',
     stats: [['Sinal', '15'], ['Comparador', '1 a 15']],
-    tips: ['Cada disco dá um valor ao comparador.', 'Funis colocam e retiram discos.'],
+    tips: ['Cada disco dá um valor ao comparador.', 'Funil apontado para ele põe o disco. O de baixo tira quando a música acaba.'],
     recipe: [PL, PL, PL, PL, 'diamond', PL, PL, PL, PL],
   },
 
@@ -324,7 +345,7 @@ export const BLOCKS = [
     id: 'activator_rail', name: 'Trilho ativador', en: 'Activator Rail', cat: 'trilhos',
     text: 'Ligado, aciona o carrinho que passa.',
     stats: [['Alcance', '+8 trilhos']],
-    tips: ['Faz descer quem está no carrinho.', 'Acende o carrinho com dinamite.', 'Desliga a coleta do carrinho com funil.'],
+    tips: ['Faz descer quem está no carrinho.', 'Acende o carrinho com TNT.', 'Desliga a coleta do carrinho com funil.'],
     recipe: [FE, SK, FE, FE, RT, FE, FE, SK, FE], makes: 6,
   },
 
@@ -337,9 +358,9 @@ export const BLOCKS = [
     recipe: [FE, _, FE, FE, 'chest', FE, _, FE, _],
   },
   {
-    id: 'hopper_minecart', name: 'Carrinho com funil', en: 'Minecart with Hopper', cat: 'itens',
+    id: 'hopper_minecart', name: 'Carrinho de mina com funil', en: 'Minecart with Hopper', cat: 'itens',
     text: 'Um funil sobre trilhos, mais rápido na coleta.',
-    stats: [['Espaços', '5']],
+    stats: [['Velocidade', '20 itens/s'], ['Espaços', '5']],
     tips: ['Coleta itens através do bloco de cima.', 'Um trilho ativador ligado o desativa.'],
     recipe: [_, _, _, 'hopper', 'minecart', _, _, _, _],
   },
@@ -347,7 +368,7 @@ export const BLOCKS = [
     id: 'chest', name: 'Baú', en: 'Chest', cat: 'itens',
     text: 'Guarda itens e mostra o quanto está cheio.',
     stats: [['Espaços', '27'], ['Comparador', '0 a 15']],
-    tips: ['Dois lado a lado viram um baú duplo.', 'Não abre com um bloco sólido em cima.'],
+    tips: ['Dois lado a lado viram um baú duplo.', 'Com bloco sólido em cima não abre, e o comparador lê 0.'],
     java: 'Pistões não movem baús.',
     recipe: [PL, PL, PL, PL, _, PL, PL, PL, PL],
   },
@@ -370,8 +391,8 @@ export const BLOCKS = [
 
   // ---------- apoio ----------
   {
-    id: 'smooth_stone', name: 'Bloco sólido', en: 'Smooth Stone', cat: 'apoio',
-    text: 'Pedra, madeira, concreto: todos conduzem energia.',
+    id: 'smooth_stone', name: 'Pedra lisa', en: 'Smooth Stone', cat: 'apoio', aka: 'bloco solido comum',
+    text: 'Bloco sólido comum: conduz energia. Madeira e concreto também.',
     stats: [['Conduz', 'Sim']],
     tips: ['O pó passa por cima, mas não recebe de um bloco com energia fraca.', 'Um bloco sobre o degrau corta o pó.'],
     recipe: null, smelt: 'stone',
@@ -388,8 +409,8 @@ export const BLOCKS = [
   {
     id: 'slime_block', name: 'Bloco de slime', en: 'Slime Block', cat: 'apoio',
     text: 'Gruda nos vizinhos e leva todos junto.',
-    stats: [['Conduz', 'Não'], ['Limite', '12 blocos']],
-    tips: ['É o coração das máquinas voadoras.', 'Não gruda em mel nem em terracota vitrificada.'],
+    stats: [['Conduz', 'Sim'], ['Limite', '12 blocos']],
+    tips: ['É o coração das máquinas voadoras.', 'Não gruda em mel nem em terracota vidrada.'],
     recipe: [SB, SB, SB, SB, SB, SB, SB, SB, SB],
     demo: ['. . S . .\nl A> J . .\n. . S . .'],
   },
@@ -401,10 +422,10 @@ export const BLOCKS = [
     recipe: [HB, HB, _, HB, HB, _, _, _, _],
   },
   {
-    id: 'white_glazed_terracotta', name: 'Terracota vitrificada', en: 'White Glazed Terracotta', cat: 'apoio',
+    id: 'white_glazed_terracotta', name: 'Terracota vidrada branca', en: 'White Glazed Terracotta', cat: 'apoio', aka: 'azulejo vitrificada',
     text: 'Pistão empurra, mas nada consegue puxar.',
     stats: [['Empurra', 'Sim'], ['Puxa', 'Não']],
-    tips: ['Slime e mel não grudam nela.'],
+    tips: ['Slime e mel não grudam nela.', 'As outras cores funcionam igual.'],
     recipe: null, smelt: 'white_terracotta',
   },
   {

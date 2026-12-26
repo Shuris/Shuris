@@ -39,6 +39,8 @@ dalvik-exchange --dex --min-sdk-version=$MIN --output="$b/dex/classes.dex" "$b/c
 zipalign -f -p 4 "$b/base.apk" "$b/aligned.apk"
 
 if [ ! -f "$KEYSTORE" ]; then
+  # com outra chave o APK não instala por cima do que já está no celular
+  [ ! -f "$here/cert.sha256" ] || [ -n "${NEW_KEY:-}" ] || { echo "ERRO: não achei a chave $KEYSTORE. Recupere-a (ou use NEW_KEY=1, sabendo que será preciso desinstalar o app)." >&2; exit 1; }
   mkdir -p "$(dirname "$KEYSTORE")"
   (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$KEYSTORE.pass"
    keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -storepass:file "$KEYSTORE.pass" -alias app \
@@ -49,5 +51,7 @@ rm -f "$OUT"
 apksigner sign --ks "$KEYSTORE" --ks-pass "file:$KEYSTORE.pass" --ks-key-alias app --min-sdk-version $MIN \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$OUT" "$b/aligned.apk"
 zipalign -c -p 4 "$OUT"
-apksigner verify --min-sdk-version $MIN "$OUT"
+cert=$(apksigner verify --print-certs --min-sdk-version $MIN "$OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+if [ -n "${NEW_KEY:-}" ] || [ ! -f "$here/cert.sha256" ]; then echo "$cert" > "$here/cert.sha256"; fi
+[ "$cert" = "$(cat "$here/cert.sha256")" ] || { rm -f "$OUT"; echo "ERRO: assinado com outra chave ($cert). Não instalaria por cima." >&2; exit 1; }
 echo "$OUT ($(du -h "$OUT" | cut -f1), v$VERSION_NAME / $VERSION_CODE)"

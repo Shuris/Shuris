@@ -62,7 +62,7 @@ test('quase-conectividade só age com atualização', () => {
   w.place(K(w, 0, 2, 0), { t: 'rblock' }); w.run(4);
   const ext = G(w, 0, 0, 0).ext;
   w.place(K(w, 0, 0, 1), { t: 'solid', m: 'smooth_stone' }); w.run(4);
-  assert.equal(G(w, 0, 0, 0).ext, true); assert.equal(typeof ext, 'boolean');
+  assert.equal(ext, false, 'sem atualização o pistão não percebe'); assert.equal(G(w, 0, 0, 0).ext, true);
 });
 test('lâmpada de cobre alterna e comparador lê', () => {
   const w = load(['b U c> d']);
@@ -82,8 +82,11 @@ test('pó sobe e desce; vidro só sobe', () => {
   const s = load(['S G d', 'l d .']); s.use(K(s, 0, 1, 0)); s.run(2); assert.equal(G(s, 1, 1, 0).p, 15); assert.equal(G(s, 2, 0, 0).p, 0);
 });
 test('tocha queima em ciclo rápido', () => {
-  const w = load(['d t> / S d'.replace('S d', 'S .')]); // laço curto
-  w.run(200);
+  const w = load(['S t> .', 'd S .', '. d .']), on = () => G(w, 1, 0, 0).on; // a tocha acende o fio que a apaga
+  w.run(200); assert.equal(on(), false, 'queimada, e sem ninguém mexer por perto continua assim');
+  w.place(K(w, 2, 0, 0), { t: 'solid', m: 'smooth_stone' }); // uma atualização vizinha religa
+  let offs = 0, last = on(); for (let i = 0; i < 60; i++) { w.run(1); if (on() !== last) { last = on(); offs += !last; } }
+  assert.equal(offs, 8, 'apaga 8 vezes em menos de 60 gt e queima de novo'); assert.equal(on(), false);
 });
 test('porta abre com botão e cai sem apoio', () => {
   const w = load(['b D> . / . . .']); w.use(K(w, 0, 0, 0)); w.run(2); assert.equal(G(w, 1, 1, 0).on, true); w.run(20); assert.equal(G(w, 1, 0, 0).on, false);
